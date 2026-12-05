@@ -48,11 +48,29 @@ namespace KartRider
         /// 远程模式下不启动本地服务端，StartGame 也不等待本机 ClientManager 的连接事件。
         /// </summary>
         public static bool IsLocalServerMode;
+
+        /// <summary>当前进程是否已经完成“服务端连接/更新/PIN 版本”初始化。</summary>
+        internal static bool EnvironmentPrepared;
+        internal static string EnvironmentGameDir = "";
+        internal static string EnvironmentPinFile = "";
+        internal static string EnvironmentSignature = "";
+
         public static Encoding targetEncoding = Encoding.UTF8;
 
         [STAThread]
         private static void Main(string[] args)
         {
+            // 无界面自检：只构造启动器窗体，不进入消息循环（便于构建/CI 验证 GUI 资源）
+            if (args != null && args.Any(a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase)))
+            {
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                using var form = new Launcher();
+                form.CreateControl();
+                File.WriteAllText(Path.Combine(FileName.appDir, "Launcher.selftest.ok"), "ok");
+                return;
+            }
+
             // 分配控制台
             AllocConsole();
 
@@ -131,87 +149,153 @@ namespace KartRider
                 }
                 else
                 {
-                    LauncherSystem.MessageBoxType3(RootDirectory);
-                    return;
+                    // 没有游戏目录也先打开 GUI：用户可以在界面里选择游戏目录，
+                    // 点“启动游戏”时再做服务端/更新/PIN 初始化。
+                    Log.Warn("[Client] 未找到游戏目录，启动器以参数配置模式打开");
+                    RootDirectory = "";
                 }
-                if (!File.Exists(Path.Combine(RootDirectory, @"Patcher.exe")) && File.Exists(Path.Combine(RootDirectory, @"Patcher.ex0")))
-                {
-                    File.Copy(Path.Combine(RootDirectory, @"Patcher.ex0"), Path.Combine(RootDirectory, @"Patcher.exe"));
-                }
-                string KartRider = Path.GetFullPath(Path.Combine(RootDirectory, @"KartRider.exe"));
-                string pinFile = Path.GetFullPath(Path.Combine(RootDirectory, @"KartRider.pin"));
-                string pinFileBak = Path.GetFullPath(Path.Combine(RootDirectory, @"KartRider-bak.pin"));
+
+                Load_Data();
+                global::KartRider.Packet.BuiltInPacketRegistry.RegisterAll();
+
+                string KartRider = "";
+                string pinFile = "";
+                string pinFileBak = "";
                 if (!string.IsNullOrEmpty(RootDirectory))
                 {
+                    if (!File.Exists(Path.Combine(RootDirectory, @"Patcher.exe")) && File.Exists(Path.Combine(RootDirectory, @"Patcher.ex0")))
+                    {
+                        File.Copy(Path.Combine(RootDirectory, @"Patcher.ex0"), Path.Combine(RootDirectory, @"Patcher.exe"));
+                    }
+                    KartRider = Path.GetFullPath(Path.Combine(RootDirectory, @"KartRider.exe"));
+                    pinFile = Path.GetFullPath(Path.Combine(RootDirectory, @"KartRider.pin"));
+                    pinFileBak = Path.GetFullPath(Path.Combine(RootDirectory, @"KartRider-bak.pin"));
                     if (File.Exists(pinFileBak))
                     {
                         File.Delete(pinFile);
                         File.Move(pinFileBak, pinFile);
                     }
 
-                    Load_Data();
-
-                    global::KartRider.Packet.BuiltInPacketRegistry.RegisterAll();
-
-                    // 客户端不再启动本地服务端：TCP/UDP/Msgr 监听、心跳和房间巡检全部由
-                    // 独立的 Server.exe 负责。这里只决定连接方式：
-                    //   IPv6          -> TinyMapper 本地转发到远端
-                    //   本机地址      -> 确保本机 Server.exe 已启动（AutoStartServer）
-                    //   远程 IPv4     -> 直接连接，不启动任何本地服务
-                    string serverIP = ProfileService.SettingConfig.ServerIP;
-                    bool isIPv6 = LanIpGetter.IsIPv6(serverIP);
-                    Program.IsLocalServerMode = !isIPv6 && IsLocalServerTarget(serverIP);
-                    FillRouterIpList();
-
-                    if (isIPv6)
+                    try
                     {
-                        // IPv6 远程服务器模式：仅启动端口转发（客户端 → IPv6 服务器）
-                        // 不启动任何本地监听，避免端口冲突（SocketError 10048）
-                        TinyMapper.ClientStart();
+                        PrepareClientEnvironment(RootDirectory, pinFile);
                     }
-                    else if (Program.IsLocalServerMode)
+                    catch (Exception ex)
                     {
-                        EnsureLocalServerRunningAsync(RootDirectory, pinFile).GetAwaiter().GetResult();
+                        Log.Error("[Client] 启动前初始化失败（可在 GUI 中修改参数后重试）", ex);
+                    }
+                }
+
+                if (!ProfileService.SettingConfig.Console)
+                {
+                    ShowWindow(consoleHandle, SW_HIDE);
+                    isVisible = false;
+                }
+
+                if (ProfileService.SettingConfig.EnableMod)
+                {
+                    // 初始化ModManager
+                    ModManager.Initialize(FileName.appDir);
+                }
+
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Launcher StartLauncher = new Launcher();
+                Program.LauncherDlg = StartLauncher;
+                Program.LauncherDlg.kartRiderDirectory = RootDirectory;
+                Launcher.KartRider = KartRider;
+                Launcher.pinFile = pinFile;
+                Launcher.pinFileBak = pinFileBak;
+                Application.Run(StartLauncher);
+            }
+        }
+
+        /// <summary>
+        /// 客户端启动前的环境初始化：确认服务端可达/启动本机 Server.exe、读取首消息做更新、
+        /// 读取 PIN 版本。可重复调用；参数没变化时直接复用上一次结果。
+        /// </summary>
+        internal static bool PrepareClientEnvironment(string rootDirectory, string pinFile)
+        {
+            if (string.IsNullOrWhiteSpace(rootDirectory)
+                || string.IsNullOrWhiteSpace(pinFile)
+                || !File.Exists(Path.Combine(rootDirectory, "KartRider.exe"))
+                || !File.Exists(pinFile))
+            {
+                Log.Warn($"[Client] 游戏目录/PIN 无效: {rootDirectory} / {pinFile}");
+                return false;
+            }
+
+            if (string.IsNullOrEmpty(ProfileService.SettingConfig.GameDir))
+            {
+                // 把自动探测到的游戏目录持久化，避免主界面保存时签名变化导致重复初始化
+                ProfileService.SettingConfig.GameDir = Path.GetFullPath(rootDirectory);
+                ProfileService.SaveSettings();
+            }
+
+            string signature = BuildEnvironmentSignature();
+            if (EnvironmentPrepared
+                && string.Equals(EnvironmentSignature, signature, StringComparison.Ordinal)
+                && string.Equals(EnvironmentGameDir, rootDirectory, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            try
+            {
+                string serverIP = ProfileService.SettingConfig.ServerIP;
+                bool isIPv6 = LanIpGetter.IsIPv6(serverIP);
+                Program.IsLocalServerMode = !isIPv6 && IsLocalServerTarget(serverIP);
+                FillRouterIpList();
+
+                if (isIPv6)
+                {
+                    // IPv6 远程服务器模式：仅启动端口转发（客户端 → IPv6 服务器）
+                    TinyMapper.ClientStart();
+                }
+                else
+                {
+                    // 切回 IPv4 时停掉可能残留的 IPv6 转发
+                    TinyMapper.Stop();
+                    if (Program.IsLocalServerMode)
+                    {
+                        EnsureLocalServerRunningAsync(rootDirectory, pinFile).GetAwaiter().GetResult();
+                        if (!IsTcpPortOpenAsync(ProfileService.SettingConfig.ServerPort, 400).GetAwaiter().GetResult())
+                        {
+                            Log.Error($"[Client] 本机服务端未就绪（端口 {ProfileService.SettingConfig.ServerPort}）");
+                            return false;
+                        }
                     }
                     else
                     {
                         Log.Info($"[Client] 远程服务器模式: {serverIP}:{ProfileService.SettingConfig.ServerPort}，不启动本地服务端");
                     }
-
-                    PatchManager.StartUpdateAsync(RootDirectory).GetAwaiter().GetResult();
-
-                    // 管理后台、心跳监控、房间一致性巡检都属于服务端职责，
-                    // 客户端进程不再启动它们，避免与 Server.exe 抢端口。
-
-                    PINFile val = new PINFile(pinFile);
-                    ProfileService.SettingConfig.ClientVersion = val.Header.MinorVersion;
-                    ProfileService.SettingConfig.LocaleID = val.Header.LocaleID;
-                    ProfileService.SettingConfig.nClientLoc = val.Header.Unk2;
-                    ProfileService.SaveSettings();
-
-                    if (!ProfileService.SettingConfig.Console)
-                    {
-                        ShowWindow(consoleHandle, SW_HIDE);
-                        isVisible = false;
-                    }
-
-                    if (ProfileService.SettingConfig.EnableMod)
-                    {
-                        // 初始化ModManager
-                        ModManager.Initialize(FileName.appDir);
-                    }
-
-                    Application.EnableVisualStyles();
-                    Application.SetCompatibleTextRenderingDefault(false);
-                    Launcher StartLauncher = new Launcher();
-                    Program.LauncherDlg = StartLauncher;
-                    Program.LauncherDlg.kartRiderDirectory = RootDirectory;
-                    Launcher.KartRider = KartRider;
-                    Launcher.pinFile = pinFile;
-                    Launcher.pinFileBak = pinFileBak;
-                    Application.Run(StartLauncher);
                 }
+
+                PatchManager.StartUpdateAsync(rootDirectory).GetAwaiter().GetResult();
+
+                PINFile val = new PINFile(pinFile);
+                ProfileService.SettingConfig.ClientVersion = val.Header.MinorVersion;
+                ProfileService.SettingConfig.LocaleID = val.Header.LocaleID;
+                ProfileService.SettingConfig.nClientLoc = val.Header.Unk2;
+                ProfileService.SaveSettings();
+
+                EnvironmentPrepared = true;
+                EnvironmentGameDir = rootDirectory;
+                EnvironmentPinFile = pinFile;
+                EnvironmentSignature = BuildEnvironmentSignature();
+                return true;
             }
+            catch (Exception ex)
+            {
+                Log.Error("[Client] 初始化服务端/更新/PIN 失败", ex);
+                return false;
+            }
+        }
+
+        internal static string BuildEnvironmentSignature()
+        {
+            var s = ProfileService.SettingConfig;
+            return $"{s.ServerIP}|{s.ServerPort}|{s.GameDir}|{s.ServerExePath}|{s.AutoStartServer}|{s.DisableP2P}|{s.AdvertiseMode}|{s.AdvertiseIP}|{s.RelayAdvertise}";
         }
 
         /// <summary>是否把 ServerIP 视为“本机服务端”（回环或本机任一网卡地址，包括虚拟网卡）。</summary>

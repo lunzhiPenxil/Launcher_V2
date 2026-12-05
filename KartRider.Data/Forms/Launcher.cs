@@ -54,6 +54,7 @@ namespace KartRider
 
         private void OnFormClosing(object sender, FormClosingEventArgs e)
         {
+            SaveSettingsFromUi(false);
             RestorePinFile();
         }
 
@@ -109,36 +110,133 @@ namespace KartRider
 
         private void OnLoad(object sender, EventArgs e)
         {
+            LoadSettingsToUi();
             ClientVersion.Text = ProfileService.SettingConfig.ClientVersion.ToString();
             Log.Info($"ClientVersion: {ClientVersion.Text}");
             Log.Info($"程序编译时间: {CompileTime.Time}");
             VersionLabel.Text = CompileTime.Time;
             Log.Info($"Process: {KartRider}");
-            string[] UserPaths = Directory.GetDirectories(FileName.ProfileDir);
-            foreach (string userPath in UserPaths)
+            try
             {
-                string UserName = Path.GetFileName(userPath);
-                ClientManager.GetUserNO(UserName);
+                if (Directory.Exists(FileName.ProfileDir))
+                {
+                    foreach (string userPath in Directory.GetDirectories(FileName.ProfileDir))
+                    {
+                        ClientManager.GetUserNO(Path.GetFileName(userPath));
+                    }
+                }
             }
+            catch (Exception ex)
+            {
+                Log.Warn($"[Launcher] 枚举本地档案失败: {ex.Message}");
+            }
+        }
+
+        private void LoadSettingsToUi()
+        {
+            var setting = ProfileService.SettingConfig;
+            PlayerNameBox.Text = setting.Name;
+            ServerIPBox.Text = setting.ServerIP;
+            ServerPortBox.Text = setting.ServerPort.ToString();
+            GameDirBox.Text = string.IsNullOrEmpty(setting.GameDir) ? kartRiderDirectory : setting.GameDir;
+            ServerExeBox.Text = setting.ServerExePath;
+            AutoStartServerBox.Checked = setting.AutoStartServer;
+            DisableP2PBox.Checked = setting.DisableP2P;
+        }
+
+        private bool SaveSettingsFromUi(bool showErrors)
+        {
+            string name = PlayerNameBox.Text.Trim();
+            if (string.IsNullOrEmpty(name))
+            {
+                if (showErrors) MessageBox.Show("昵称不能为空。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            string ip = ServerIPBox.Text.Trim();
+            if (string.IsNullOrEmpty(ip)) ip = "127.0.0.1";
+            if (!ushort.TryParse(ServerPortBox.Text.Trim(), out ushort port) || port == 0)
+            {
+                if (showErrors) MessageBox.Show("端口必须是 1..65535 的数字。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            string gameDir = GameDirBox.Text.Trim();
+            if (string.IsNullOrEmpty(gameDir) && !string.IsNullOrEmpty(kartRiderDirectory))
+            {
+                gameDir = kartRiderDirectory;
+            }
+
+            var setting = ProfileService.SettingConfig;
+            setting.Name = name;
+            setting.ServerIP = ip;
+            setting.ServerPort = port;
+            setting.GameDir = gameDir;
+            setting.ServerExePath = ServerExeBox.Text.Trim();
+            setting.AutoStartServer = AutoStartServerBox.Checked;
+            setting.DisableP2P = DisableP2PBox.Checked;
+            ProfileService.SaveSettings();
+            return true;
+        }
+
+        private string ResolveGameDir()
+        {
+            string dir = GameDirBox.Text.Trim();
+            if (string.IsNullOrEmpty(dir))
+            {
+                dir = kartRiderDirectory;
+            }
+            return string.IsNullOrEmpty(dir) ? "" : Path.GetFullPath(dir);
         }
 
         private void Start_Button_Click(object sender, EventArgs e)
         {
-            // if (Process.GetProcessesByName("KartRider").Length != 0)
-            // {
-            //     LauncherSystem.MessageBoxType1();
-            // }
-            // else
-            // {
+            if (!SaveSettingsFromUi(true))
+            {
+                return;
+            }
+
+            string gameDir = ResolveGameDir();
+            if (string.IsNullOrEmpty(gameDir)
+                || !File.Exists(Path.Combine(gameDir, "KartRider.exe"))
+                || !File.Exists(Path.Combine(gameDir, "KartRider.pin")))
+            {
+                MessageBox.Show(
+                    "请先在“游戏目录”中选择包含 KartRider.exe 和 KartRider.pin 的客户端目录。",
+                    "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            kartRiderDirectory = gameDir;
+            Launcher.KartRider = Path.Combine(gameDir, "KartRider.exe");
+            Launcher.pinFile = Path.Combine(gameDir, "KartRider.pin");
+            Launcher.pinFileBak = Path.Combine(gameDir, "KartRider-bak.pin");
+
             var thread = new Thread(() =>
             {
                 try
                 {
+                    if (!Program.PrepareClientEnvironment(kartRiderDirectory, Launcher.pinFile))
+                    {
+                        MessageBox.Show(
+                            "初始化服务端/更新/PIN 失败，请检查服务器地址、服务端是否已启动、游戏目录是否正确。",
+                            "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    try
+                    {
+                        BeginInvoke(new Action(() =>
+                        {
+                            ClientVersion.Text = ProfileService.SettingConfig.ClientVersion.ToString();
+                        }));
+                    }
+                    catch
+                    {
+                    }
                     LaunchGame();
                 }
                 catch (Exception ex)
                 {
-                    Log.Info($"启动游戏失败: {ex.Message}");
+                    Log.Error($"启动游戏失败: {ex.Message}", ex);
+                    MessageBox.Show($"启动游戏失败：\n{ex.Message}", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             })
             {
@@ -146,7 +244,53 @@ namespace KartRider
                 Name = "GameLauncherThread"
             };
             thread.Start();
-            // }
+        }
+
+        private void Save_Button_Click(object sender, EventArgs e)
+        {
+            if (SaveSettingsFromUi(true))
+            {
+                MessageBox.Show("设置已保存。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        }
+
+        private void GameDirBrowse_Click(object sender, EventArgs e)
+        {
+            using var dialog = new FolderBrowserDialog
+            {
+                Description = "选择跑跑卡丁车客户端目录（含 KartRider.exe、KartRider.pin、Data）",
+                SelectedPath = Directory.Exists(GameDirBox.Text) ? GameDirBox.Text : FileName.appDir
+            };
+            if (dialog.ShowDialog(this) == DialogResult.OK)
+            {
+                GameDirBox.Text = dialog.SelectedPath;
+                string serverExe = Path.Combine(dialog.SelectedPath, "Server.exe");
+                if (string.IsNullOrWhiteSpace(ServerExeBox.Text) && File.Exists(serverExe))
+                {
+                    ServerExeBox.Text = serverExe;
+                }
+            }
+        }
+
+        private void ServerExeBrowse_Click(object sender, EventArgs e)
+        {
+            using var dialog = new OpenFileDialog
+            {
+                Filter = "Server.exe|Server.exe|可执行文件|*.exe|所有文件|*.*",
+                CheckFileExists = true
+            };
+            if (!string.IsNullOrWhiteSpace(ServerExeBox.Text))
+            {
+                string dir = Path.GetDirectoryName(ServerExeBox.Text);
+                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                {
+                    dialog.InitialDirectory = dir;
+                }
+            }
+            if (dialog.ShowDialog(this) == DialogResult.OK)
+            {
+                ServerExeBox.Text = dialog.FileName;
+            }
         }
 
         /// <summary>
@@ -168,6 +312,8 @@ namespace KartRider
         {
             Program.SettingDlg = new Setting();
             Program.SettingDlg.ShowDialog();
+            LoadSettingsToUi();
+            ClientVersion.Text = ProfileService.SettingConfig.ClientVersion.ToString();
         }
 
         private void GitHub_Click(object sender, EventArgs e)
