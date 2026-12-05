@@ -6,8 +6,12 @@
 powershell -ExecutionPolicy Bypass -File .\scripts\publish.ps1
 ```
 
-输出 `dist/Launcher`（Launcher.exe + Server.exe + ServerManager.exe）和
-`dist/Server`（Server.exe + ServerManager.exe）。
+输出：
+
+- `dist/Launcher`（Launcher.exe + Server.exe + ServerManager.exe）
+- `dist/Server`（Server.exe + ServerManager.exe）
+- `dist/LauncherClient/LauncherClient.exe`（玩家分发版，只能改昵称）
+
 完整部署步骤见根目录 [DEPLOYMENT.md](../DEPLOYMENT.md)。
 
 `ServerManager.exe` 是服务端的图形管理器：选择数据目录/PIN、启动/停止（优雅 `/shutdown`）、

@@ -25,9 +25,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\publish.ps1
 ```
 dist/
 ├─ Launcher/
-│  ├─ Launcher.exe         客户端启动器
+│  ├─ Launcher.exe         完整客户端启动器（含联机/开服功能）
 │  ├─ Server.exe           同目录服务端（本机开服自动拉起）
 │  └─ ServerManager.exe    图形管理器
+├─ LauncherClient/
+│  └─ LauncherClient.exe   玩家分发版（只改昵称，无服务端功能）
 └─ Server/
    ├─ Server.exe           服务端（无 GUI）
    └─ ServerManager.exe    图形管理器（启动/停止/状态/日志）
@@ -136,7 +138,39 @@ KartRiderServer/
 
 主界面修改服务器地址/端口后，点“启动游戏”会按新参数重新初始化连接目标；高级设置窗口修改后建议重启启动器。
 
-### 3.4 独立公网 IP / 端口映射
+### 3.4 玩家分发版（LauncherClient.exe）
+
+这是给普通玩家用的精简版，**没有服务端相关功能**：
+
+- 只能改昵称；服务器地址/端口只读，由服主在 `LauncherClient.json` 配置；
+- 游戏目录、`KartRider.exe`、`KartRider.pin` 固定为 `LauncherClient.exe` 所在目录，界面不能改；
+- 没有 Server 启动、P2P、管理后台、数据校验、服务端管理等按钮；
+- 不包含游戏更新/RhoDump；请先用 TCGame/BrownSugar 安装好客户端。
+
+分发步骤：
+
+1. 把 `LauncherClient.exe` 放到游戏目录（与 `KartRider.exe`、`KartRider.pin`、`Data` 同级）；
+2. 在**同一目录**创建 `LauncherClient.json`：
+   ```json
+   {
+     "ServerIP": "1.2.3.4",
+     "ServerPort": 39311,
+     "Nickname": ""
+   }
+   ```
+   `ServerIP` 填服务端公网 IP、LAN IP，或 UU/N2N 的虚拟 IP；玩家打开界面时只能看到、
+   不能修改。`Nickname` 留空让玩家自己填。
+3. 把游戏目录打包/补丁发给玩家；玩家只双击 `LauncherClient.exe`。
+
+注意：
+
+- 路径是相对当前 exe 的；如果 `LauncherClient.exe` 不在游戏目录，会提示找不到
+  `KartRider.exe` / `KartRider.pin`。
+- 使用 UU/N2N 时虚拟 IP 可能每个房间不同，服主需要把对应 IP 写进 `LauncherClient.json`
+  后再分发（或在玩家群里发一份新的配置文件）。
+- 玩家修改昵称后会写回 `LauncherClient.json`，不会影响 `ServerIP`/`ServerPort`。
+
+### 3.5 独立公网 IP / 端口映射
 
 1. 服务端有公网 IP（或路由器映射 39311–39313，**外部端口必须与内部端口相同**）；
 2. 直接持有公网 IP：`--advertise-mode local`（默认）即可，客户端填公网 IP；

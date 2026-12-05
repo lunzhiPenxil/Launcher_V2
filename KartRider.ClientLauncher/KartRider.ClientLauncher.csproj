@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RollForward>Major</RollForward>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>LauncherClient</AssemblyName>
+    <RootNamespace>LauncherClient</RootNamespace>
+    <ApplicationIcon>..\Properties\favicon.ico</ApplicationIcon>
+    <ApplicationManifest>..\app.manifest</ApplicationManifest>
+    <WarningLevel>0</WarningLevel>
+    <DebugType>none</DebugType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NuGetAudit>False</NuGetAudit>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 分发版只包含 PIN/加密/IO 所需的最小库代码，不包含任何服务端逻辑 -->
+    <Compile Include="..\KartriderLibrary\Data\PINFile.cs" />
+    <Compile Include="..\KartriderLibrary\Data\BmlObject.cs" />
+    <Compile Include="..\KartriderLibrary\IO\*.cs" />
+    <Compile Include="..\KartriderLibrary\Security\*.cs" />
+    <Compile Include="..\KartriderLibrary\Utilities\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Ionic.Zlib.Core" Version="1.0.0" />
+  </ItemGroup>
+</Project>

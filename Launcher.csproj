@@ -65,6 +65,7 @@
     <!-- 独立服务端/管理器项目与本地 .zcode 工作区不参与客户端程序集编译 -->
     <Compile Remove="KartRider.Server\**" />
     <Compile Remove="KartRider.ServerManager\**" />
+    <Compile Remove="KartRider.ClientLauncher\**" />
     <Compile Remove=".zcode\**" />
   </ItemGroup>
 

@@ -30,10 +30,14 @@ jobs:
     - name: Publish_ServerManager_win-x64
       run: dotnet publish KartRider.ServerManager/KartRider.ServerManager.csproj --runtime win-x64 -p:PublishSingleFile=true -p:AssemblyName=ServerManager -o PublishedServer -c Release --no-self-contained
 
+    - name: Publish_LauncherClient_win-x64
+      run: dotnet publish KartRider.ClientLauncher/KartRider.ClientLauncher.csproj --runtime win-x64 -p:PublishSingleFile=true -p:AssemblyName=LauncherClient -o PublishedClient -c Release --no-self-contained
+
     - name: Bundle Server and Manager with Launcher for local hosting
       run: |
         cp PublishedServer/Server.exe PublishedWinExe/Server.exe
         cp PublishedServer/ServerManager.exe PublishedWinExe/ServerManager.exe
+        cp PublishedClient/LauncherClient.exe PublishedWinExe/LauncherClient.exe
 
     - name: Get current date
       id: date
@@ -47,14 +51,15 @@ jobs:
           PublishedWinExe/Launcher.exe
           PublishedWinExe/Server.exe
           PublishedWinExe/ServerManager.exe
+          PublishedWinExe/LauncherClient.exe
         if-no-files-found: error
 
     - name: Publish to GitHub Releases
       uses: ncipollo/release-action@v1
       with:
         tag: ${{ steps.date.outputs.date }}
-        name: Launcher + Server + ServerManager
-        artifacts: "PublishedWinExe/Launcher.exe,PublishedWinExe/Server.exe,PublishedWinExe/ServerManager.exe"
+        name: Launcher + Server + ServerManager + LauncherClient
+        artifacts: "PublishedWinExe/Launcher.exe,PublishedWinExe/Server.exe,PublishedWinExe/ServerManager.exe,PublishedWinExe/LauncherClient.exe"
         allowUpdates: true
         replacesArtifacts: true
         token: ${{ secrets.GITHUB_TOKEN }}

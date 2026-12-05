@@ -60,6 +60,15 @@ try {
         -p:AssemblyName=ServerManager `
         -o "$OutDir/Server"
 
+    Write-Host "发布玩家分发版 -> $OutDir/LauncherClient"
+    dotnet publish KartRider.ClientLauncher/KartRider.ClientLauncher.csproj `
+        --runtime $Runtime `
+        --configuration Release `
+        --self-contained $selfContainedArg `
+        -p:PublishSingleFile=true `
+        -p:AssemblyName=LauncherClient `
+        -o "$OutDir/LauncherClient"
+
     Copy-Item "$OutDir/Server/Server.exe" "$OutDir/Launcher/Server.exe" -Force
     Copy-Item "$OutDir/Server/ServerManager.exe" "$OutDir/Launcher/ServerManager.exe" -Force
 
@@ -67,7 +76,8 @@ try {
     Write-Host "完成："
     Write-Host "  本机/虚拟局域网开服: $OutDir/Launcher（Launcher.exe + Server.exe + ServerManager.exe 同目录）"
     Write-Host "  远程服务端部署:      $OutDir/Server（复制 Data、KartRider.pin、可写 Profile 后运行 Server.exe 或 ServerManager.exe）"
-    Write-Host "  客户端单独分发:      只取 $OutDir/Launcher/Launcher.exe"
+    Write-Host "  玩家客户端分发:      $OutDir/LauncherClient/LauncherClient.exe（放到游戏目录，配 LauncherClient.json）"
+    Write-Host "  客户端单独分发:      只取 $OutDir/Launcher/Launcher.exe（带服务端管理功能）"
 }
 finally {
     Pop-Location
