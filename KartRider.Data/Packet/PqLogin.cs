@@ -52,8 +52,9 @@ namespace KartRider.Packet
                     outPacket.WriteInt(0);
                 }
                 outPacket.WriteByte(0);
-                outPacket.WriteEndPoint(IPAddress.Any, ProfileService.SettingConfig.ServerPort);
-                outPacket.WriteEndPoint(IPAddress.Any, (ushort)(ProfileService.SettingConfig.ServerPort + 1));
+                IPEndPoint loginEndPoint = MultyPlayer.GetServerEndPoint(session);
+                outPacket.WriteEndPoint(loginEndPoint.Address, (ushort)loginEndPoint.Port);
+                outPacket.WriteEndPoint(loginEndPoint.Address, (ushort)(loginEndPoint.Port + 1));
                 outPacket.WriteByte(0);
                 outPacket.WriteByte(0);
                 outPacket.WriteByte((byte)(PcMsgPassport ? 1 : 0));

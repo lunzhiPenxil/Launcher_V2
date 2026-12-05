@@ -56,6 +56,8 @@ namespace KartRider
 
         private byte[] _sendScratch = new byte[2048];
         private static long _ivCounter = Environment.TickCount64;
+        private static long _largePacketsIn;
+        private static long _largePacketsOut;
 
         private sealed class UdpPeer
         {
@@ -216,6 +218,7 @@ namespace KartRider
 
             Metrics.Inc(ref Metrics.UdpPacketsIn);
             Metrics.Inc(ref Metrics.UdpBytesIn, receiveBuffer.Length);
+            NoteLargePacket(receiveBuffer.Length, outbound: false);
 
             try
             {
@@ -256,7 +259,7 @@ namespace KartRider
                 UdpPeer peer = GetOrCreatePeer(nickname, clientEP, hash);
                 peer.LastSeen = Environment.TickCount64;
                 udpLastActivity[nickname] = peer.LastSeen;
-                p2p = peer.P2P;
+                p2p = peer.P2P && !ProfileService.SettingConfig.DisableP2P;
                 // 开局等待期：收到任意 UDP 包也算“客户端在线/已就绪”
                 RoomManager.MarkPlayerPacket(nickname);
 
@@ -370,7 +373,7 @@ namespace KartRider
                                 continue;
 
                             var target = GetUdp(member);
-                            if (p2p && target.Item3)
+                            if (!ProfileService.SettingConfig.DisableP2P && p2p && target.Item3)
                                 continue;
                             if (target.Item1 == null)
                                 continue;
@@ -399,9 +402,9 @@ namespace KartRider
             {
                 return;
             }
-            if (senderP2P && target.Item3)
+            if (!ProfileService.SettingConfig.DisableP2P && senderP2P && target.Item3)
             {
-                return; // 双方都直连时服务端不再重复中继
+                return; // 双方都直连时服务端不再重复中继（强制中继模式下始终转发）
             }
 
             uint pHash = target.Item2 == 0 ? senderHash : target.Item2;
@@ -453,7 +456,8 @@ namespace KartRider
                     if (client != null)
                     {
                         created.ClientId = config.Rider.ClientId;
-                        created.P2P = clientEP.Equals(new IPEndPoint(client.Address, config.Rider.UdpPort));
+                        created.P2P = !ProfileService.SettingConfig.DisableP2P
+                            && clientEP.Equals(new IPEndPoint(client.Address, config.Rider.UdpPort));
                     }
                 }
             }
@@ -484,6 +488,7 @@ namespace KartRider
 
             try
             {
+                NoteLargePacket(buffer.Length, outbound: true);
                 int total = buffer.Length + HeaderSize;
                 if (_sendScratch.Length < total)
                 {
@@ -525,6 +530,27 @@ namespace KartRider
             }
         }
 
+        /// <summary>
+        /// 大 UDP 包诊断：虚拟局域网（N2N/UU 等）的 MTU 往往小于 1500
+        /// （本机 N2N 为 1290），超过阈值时记录包长，便于判断分片/丢包风险。
+        /// 只做计数与限频日志，不改变转发行为。
+        /// </summary>
+        private void NoteLargePacket(int length, bool outbound)
+        {
+            int threshold = ProfileService.SettingConfig.UdpLargePacketWarn;
+            if (threshold <= 0 || length <= threshold)
+            {
+                return;
+            }
+            long n = outbound
+                ? Interlocked.Increment(ref _largePacketsOut)
+                : Interlocked.Increment(ref _largePacketsIn);
+            if (n == 1 || n % 100 == 0)
+            {
+                Log.Warn($"[{_serverName}] {(outbound ? "发送" : "接收")}大 UDP 包 {length}B（阈值 {threshold}B，累计 {n} 个）；虚拟网卡 MTU 较小时可能分片");
+            }
+        }
+
         private static uint NextIv()
         {
             // 计数器派生：零分配、同 tick 内也不会重复
@@ -537,7 +563,7 @@ namespace KartRider
         {
             if (!string.IsNullOrEmpty(nickname) && udpClients.TryGetValue(nickname, out UdpPeer peer) && peer.EndPoint != null)
             {
-                return (peer.EndPoint, peer.Hash, peer.P2P);
+                return (peer.EndPoint, peer.Hash, peer.P2P && !ProfileService.SettingConfig.DisableP2P);
             }
 
             var profile = string.IsNullOrEmpty(nickname) ? null : ProfileService.GetProfileConfig(nickname);

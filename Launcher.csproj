@@ -62,6 +62,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- 独立服务端/管理器项目与本地 .zcode 工作区不参与客户端程序集编译 -->
+    <Compile Remove="KartRider.Server\**" />
+    <Compile Remove="KartRider.ServerManager\**" />
+    <Compile Remove=".zcode\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Ionic.Zlib.Core" Version="1.0.0" />
   </ItemGroup>
 </Project>

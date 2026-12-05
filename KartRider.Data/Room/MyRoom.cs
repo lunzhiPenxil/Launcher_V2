@@ -399,6 +399,10 @@ public class MyRoomData
         if (string.IsNullOrEmpty(nickname))
             return new IPEndPoint(System.Net.IPAddress.Any, 0);
 
+        // 强制中继：不把客户端 P2P 端点发给其他人，避免 NAT/虚拟局域网下误判为可直连
+        if (ProfileService.SettingConfig.DisableP2P)
+            return new IPEndPoint(System.Net.IPAddress.Any, 0);
+
         EnsureProfileLoaded(nickname);
         var profile = ProfileService.GetProfileConfig(nickname);
         try

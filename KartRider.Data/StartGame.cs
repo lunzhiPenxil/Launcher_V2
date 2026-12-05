@@ -20,8 +20,6 @@ namespace KartRider;
 /// </summary>
 class StartGame
 {
-    private const int ConnectTimeoutSeconds = 30;
-
     private string _pinFile;
     private string _pinFileBak;
     private string _kartRiderDirectory;
@@ -104,8 +102,6 @@ class StartGame
             return;
         }
 
-        Task<SessionGroup> waitForClient = ClientManager.WaitForClientAsync(TimeSpan.FromSeconds(ConnectTimeoutSeconds));
-
         Process process = null;
         try
         {
@@ -119,22 +115,28 @@ class StartGame
             process = Process.Start(startInfo);
             Log.Info($"客户端进程已启动, ID: {process?.Id}");
 
-            // 等待"客户端真正连上本机服务端"，而不是盲等固定时长
-            SessionGroup connected = waitForClient.GetAwaiter().GetResult();
-            if (connected != null)
+            // 服务端与启动器已拆分为不同进程，启动器无法再观察服务端会话。
+            // 这里等游戏进程退出后再恢复 PIN，确保客户端启动阶段读到的始终是改写后的 PIN。
+            // 若用户提前关闭启动器，Launcher.OnFormClosing 也会恢复 PIN。
+            if (process != null)
             {
-                if (!RestorePinFile())
+                try
                 {
-                    Log.Warn("[PIN] 客户端已连接，但恢复 PIN 文件失败");
+                    process.WaitForExit();
                 }
-                else
+                catch (Exception ex)
                 {
-                    Log.Info("[PIN] 客户端已连接，PIN 文件已恢复");
+                    Log.Debug($"[PIN] 等待游戏进程退出失败: {ex.Message}");
                 }
+            }
+
+            if (!RestorePinFile())
+            {
+                Log.Warn("[PIN] 游戏退出后恢复 PIN 文件失败（下次启动会自动恢复）");
             }
             else
             {
-                Log.Warn($"[TCP检测] 超过 {ConnectTimeoutSeconds} 秒未检测到连接，停止等待");
+                Log.Info("[PIN] 游戏已退出，PIN 文件已恢复");
             }
         }
         catch (System.ComponentModel.Win32Exception ex)
@@ -147,6 +149,7 @@ class StartGame
         }
         finally
         {
+            try { RestorePinFile(); } catch { }
             process?.Dispose();
         }
     }

@@ -64,6 +64,12 @@ namespace Profile
 
         public bool AutoUpdate { get; set; } = false;
 
+        /// <summary>
+        /// 启动器自身从 GitHub Releases 更新。
+        /// 私服/定制构建默认关闭，避免被上游 Launcher.exe 覆盖；需要更新时手动改 true。
+        /// </summary>
+        public bool SelfUpdate { get; set; } = false;
+
         public bool EnableMod { get; set; } = false;
 
         public bool SoloRank { get; set; } = true;
@@ -106,6 +112,45 @@ namespace Profile
 
         /// <summary>管理接口令牌；为空时只允许本机回环访问</summary>
         public string AdminToken { get; set; } = "";
+
+        /// <summary>
+        /// 客户端：本机回环模式下自动启动同目录的 Server.exe。
+        /// 远程模式（ServerIP 非回环）不会启动本地服务端。
+        /// </summary>
+        public bool AutoStartServer { get; set; } = true;
+
+        /// <summary>客户端：Server.exe 路径；为空时使用启动器同目录的 Server.exe。</summary>
+        public string ServerExePath { get; set; } = "";
+
+        /// <summary>
+        /// 服务端公告地址模式：
+        ///   local（默认）= 当前 TCP 会话的 LocalEndPoint（LAN/虚拟局域网/公网直连都正确）
+        ///   fixed        = AdvertiseIP
+        ///   any          = IPAddress.Any（旧行为，兼容回退）
+        /// </summary>
+        public string AdvertiseMode { get; set; } = "local";
+
+        /// <summary>服务端：fixed 模式的公告 IPv4（NAT/端口映射时使用）。</summary>
+        public string AdvertiseIP { get; set; } = "";
+
+        /// <summary>
+        /// 服务端：IPv6/TinyMapper relay 客户端的公告地址（通常 127.0.0.1）。
+        /// 非空且连接来自回环时优先使用。
+        /// </summary>
+        public string RelayAdvertise { get; set; } = "";
+
+        /// <summary>
+        /// 服务端：强制 UDP 中继。
+        /// 默认 true：虚拟局域网（UU/N2N）与 NAT 环境下客户端 P2P 端口通常不可达，
+        /// 强制经服务端转发最稳；物理 LAN 可用 --enable-p2p 恢复 P2P 优化。
+        /// </summary>
+        public bool DisableP2P { get; set; } = true;
+
+        /// <summary>服务端：游戏数据根目录（含 Data 子目录与 KartRider.pin）。空=服务端 exe 目录。</summary>
+        public string GameDataDir { get; set; } = "";
+
+        /// <summary>服务端：UDP 包长度告警阈值（字节，0=关闭；用于诊断虚拟网卡 MTU 分片）。</summary>
+        public int UdpLargePacketWarn { get; set; } = 1400;
     }
 
     public class ProfileConfig

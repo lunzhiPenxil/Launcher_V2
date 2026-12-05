@@ -67,7 +67,16 @@ namespace KartRider
 
             if (LanIpGetter.CheckHasPublicIpv6())
             {
-                TinyMapper.Start();
+                try
+                {
+                    TinyMapper.Start();
+                }
+                catch (Exception ex)
+                {
+                    // IPv6 转发只是可选增强；失败不应阻止 IPv4 服务端启动
+                    Log.Warn($"[TinyMapper] IPv6 端口转发启动失败（IPv4 服务继续）: {ex.Message}");
+                    try { TinyMapper.Stop(); } catch { }
+                }
             }
 
             // 启动心跳/掉线检测监控，及时清理假死连接（幽灵玩家）

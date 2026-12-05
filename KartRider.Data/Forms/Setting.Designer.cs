@@ -26,6 +26,9 @@ namespace KartRider
             SoloRank = new CheckBox();
             EnableMod = new CheckBox();
             AutoUpdate = new CheckBox();
+            AutoStartServer = new CheckBox();
+            DisableP2P = new CheckBox();
+            LocalIpButton = new Button();
             SuspendLayout();
             // 
             // PlayerName
@@ -198,6 +201,39 @@ namespace KartRider
             AutoUpdate.Text = "自动更新";
             AutoUpdate.UseVisualStyleBackColor = true;
             // 
+            // AutoStartServer
+            // 
+            AutoStartServer.AutoSize = true;
+            AutoStartServer.ForeColor = System.Drawing.Color.Blue;
+            AutoStartServer.Location = new System.Drawing.Point(190, 24);
+            AutoStartServer.Name = "AutoStartServer";
+            AutoStartServer.Size = new System.Drawing.Size(52, 16);
+            AutoStartServer.TabIndex = 12;
+            AutoStartServer.Text = "自动开服";
+            AutoStartServer.UseVisualStyleBackColor = true;
+            // 
+            // DisableP2P
+            // 
+            DisableP2P.AutoSize = true;
+            DisableP2P.ForeColor = System.Drawing.Color.Blue;
+            DisableP2P.Location = new System.Drawing.Point(190, 53);
+            DisableP2P.Name = "DisableP2P";
+            DisableP2P.Size = new System.Drawing.Size(52, 16);
+            DisableP2P.TabIndex = 13;
+            DisableP2P.Text = "强制中继";
+            DisableP2P.UseVisualStyleBackColor = true;
+            // 
+            // LocalIpButton
+            // 
+            LocalIpButton.ForeColor = System.Drawing.Color.Blue;
+            LocalIpButton.Location = new System.Drawing.Point(190, 78);
+            LocalIpButton.Name = "LocalIpButton";
+            LocalIpButton.Size = new System.Drawing.Size(72, 23);
+            LocalIpButton.TabIndex = 14;
+            LocalIpButton.Text = "复制本机IP";
+            LocalIpButton.UseVisualStyleBackColor = true;
+            LocalIpButton.Click += LocalIpButton_Click;
+            // 
             // Setting
             // 
             AutoScaleDimensions = new System.Drawing.SizeF(6F, 12F);
@@ -222,6 +258,9 @@ namespace KartRider
             Controls.Add(SoloRank);
             Controls.Add(EnableMod);
             Controls.Add(AutoUpdate);
+            Controls.Add(AutoStartServer);
+            Controls.Add(DisableP2P);
+            Controls.Add(LocalIpButton);
             Font = new System.Drawing.Font("宋体", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 134);
             FormBorderStyle = FormBorderStyle.FixedToolWindow;
             Icon = Icon.ExtractAssociatedIcon(Process.GetCurrentProcess().MainModule.FileName);
@@ -247,6 +286,9 @@ namespace KartRider
         private CheckBox SoloRank;
         private CheckBox EnableMod;
         private CheckBox AutoUpdate;
+        private CheckBox AutoStartServer;
+        private CheckBox DisableP2P;
+        private Button LocalIpButton;
         private Label Name_label;
         private Label IP_label;
         private Label Port_label;

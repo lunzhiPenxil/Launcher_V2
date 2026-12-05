@@ -32,6 +32,8 @@ namespace KartRider
             ProfileService.SettingConfig.SoloRank = SoloRank.Checked;
             ProfileService.SettingConfig.EnableMod = EnableMod.Checked;
             ProfileService.SettingConfig.AutoUpdate = AutoUpdate.Checked;
+            ProfileService.SettingConfig.AutoStartServer = AutoStartServer.Checked;
+            ProfileService.SettingConfig.DisableP2P = DisableP2P.Checked;
             ProfileService.SaveSettings();
             if (update)
             {
@@ -60,6 +62,8 @@ namespace KartRider
             SoloRank.Checked = ProfileService.SettingConfig.SoloRank;
             EnableMod.Checked = ProfileService.SettingConfig.EnableMod;
             AutoUpdate.Checked = ProfileService.SettingConfig.AutoUpdate;
+            AutoStartServer.Checked = ProfileService.SettingConfig.AutoStartServer;
+            DisableP2P.Checked = ProfileService.SettingConfig.DisableP2P;
             foreach (string key in SpeedType.speedNames[ProfileService.SettingConfig.Version].Keys)
             {
                 Speed_comboBox.Items.Add(key);
@@ -145,6 +149,28 @@ namespace KartRider
                     Log.Info($"Invalid AiSpeed type selected.");
                 }
             }
+        }
+
+        /// <summary>显示并复制本机所有可用 IPv4（含 UU Lanplay/N2N 等虚拟网卡），方便发给队友。</summary>
+        private void LocalIpButton_Click(object sender, EventArgs e)
+        {
+            var interfaces = LanIpGetter.GetAllLocalLanInterfaces();
+            string text = string.Join(Environment.NewLine, interfaces.Select(x => $"{x.Address} ({x.Name})"));
+            if (string.IsNullOrEmpty(text))
+            {
+                text = "未找到可用 IPv4";
+            }
+            try
+            {
+                Clipboard.SetText(text);
+            }
+            catch
+            {
+            }
+            MessageBox.Show(
+                "本机 IPv4（已复制到剪贴板）：\n" + text +
+                "\n\n如果使用 UU 云联机/N2N，请把虚拟网卡地址发给队友作为服务器 IP。",
+                "本机 IP", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void Proxy_comboBox_SelectedIndexChanged(object sender, EventArgs e)

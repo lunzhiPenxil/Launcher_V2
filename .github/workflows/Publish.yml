@@ -17,8 +17,19 @@ jobs:
       with:
         dotnet-version: 8.0.x
 
-    - name: Publish_win-x64
+    - name: Publish_Launcher_win-x64
       run: dotnet publish Launcher.csproj --runtime win-x64 -p:PublishSingleFile=true -p:AssemblyName=Launcher -o PublishedWinExe -c Release --no-self-contained
+
+    - name: Publish_Server_win-x64
+      run: dotnet publish KartRider.Server/KartRider.Server.csproj --runtime win-x64 -p:PublishSingleFile=true -p:AssemblyName=Server -o PublishedServer -c Release --no-self-contained
+
+    - name: Publish_ServerManager_win-x64
+      run: dotnet publish KartRider.ServerManager/KartRider.ServerManager.csproj --runtime win-x64 -p:PublishSingleFile=true -p:AssemblyName=ServerManager -o PublishedServer -c Release --no-self-contained
+
+    - name: Bundle Server and Manager with Launcher for local hosting
+      run: |
+        cp PublishedServer/Server.exe PublishedWinExe/Server.exe
+        cp PublishedServer/ServerManager.exe PublishedWinExe/ServerManager.exe
 
     - name: Get current date
       id: date
@@ -28,8 +39,8 @@ jobs:
       uses: ncipollo/release-action@v1
       with:
         tag: ${{ steps.date.outputs.date }}
-        name: Launcher
-        artifacts: "PublishedWinExe/Launcher.exe"
+        name: Launcher + Server + ServerManager
+        artifacts: "PublishedWinExe/Launcher.exe,PublishedWinExe/Server.exe,PublishedWinExe/ServerManager.exe"
         allowUpdates: true
         replacesArtifacts: true
         token: ${{ secrets.GITHUB_TOKEN }}

@@ -16,7 +16,8 @@ namespace KartRider
     /// 本地只读管理接口（默认 127.0.0.1:39314）。
     ///
     /// 用裸 TcpListener 实现最小 HTTP/1.1，避免 HttpListener 的 URL ACL 依赖，
-    /// 也不需要管理员额外配置。只绑定回环地址、只支持 GET，不提供任何写操作。
+    /// 也不需要管理员额外配置。只绑定回环地址；除 POST /shutdown（供图形管理器优雅停止）
+    /// 外只提供只读接口。
     ///
     ///   GET /healthz   存活探针
     ///   GET /status    在线人数、房间数、关键计数、内存
@@ -30,6 +31,12 @@ namespace KartRider
         private static readonly object Gate = new();
 
         public static bool IsRunning => _running;
+
+        /// <summary>
+        /// 收到 POST /shutdown 时的回调（由 ServerProgram 设置为请求退出）。
+        /// 仅绑回环、可选 Token，供图形管理器优雅停止服务端。
+        /// </summary>
+        public static Action OnShutdownRequested;
 
         public static void Start(int port, string token = null)
         {
@@ -152,8 +159,10 @@ namespace KartRider
                     }
 
                     bool isPost = string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase);
+                    bool isShutdown = isPost && path.TrimEnd('/').Equals("/shutdown", StringComparison.OrdinalIgnoreCase);
                     bool isPageOrApi = path == "/" || path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)
-                                       || path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase);
+                                       || path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
+                                       || isShutdown;
                     if (!string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase) && !(isPost && isPageOrApi))
                     {
                         await WriteAsync(stream, 405, "text/plain", "only GET (and POST /api/*) is allowed").ConfigureAwait(false);
@@ -163,6 +172,20 @@ namespace KartRider
                     if (!string.IsNullOrEmpty(token) && !TokenMatches(query, lines, token))
                     {
                         await WriteAsync(stream, 401, "text/plain", "unauthorized").ConfigureAwait(false);
+                        return;
+                    }
+
+                    // 图形管理器用的优雅停止入口；只接受 POST，避免误触
+                    if (isPost && path.TrimEnd('/').Equals("/shutdown", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Action shutdown = OnShutdownRequested;
+                        if (shutdown == null)
+                        {
+                            await WriteAsync(stream, 501, "text/plain", "shutdown not available").ConfigureAwait(false);
+                            return;
+                        }
+                        shutdown();
+                        await WriteAsync(stream, 200, "text/plain", "stopping").ConfigureAwait(false);
                         return;
                     }
 

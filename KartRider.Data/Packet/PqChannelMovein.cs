@@ -73,8 +73,9 @@ namespace KartRider.Packet
                 using (OutPacket oPacket = new OutPacket("PrChannelMoveIn"))
                 {
                     oPacket.WriteByte(1);
-                    oPacket.WriteEndPoint(IPAddress.Any, ProfileService.SettingConfig.ServerPort);
-                    oPacket.WriteEndPoint(IPAddress.Any, (ushort)(ProfileService.SettingConfig.ServerPort + 1));
+                    IPEndPoint moveInEndPoint = MultyPlayer.GetServerEndPoint(Parent);
+                    oPacket.WriteEndPoint(moveInEndPoint.Address, (ushort)moveInEndPoint.Port);
+                    oPacket.WriteEndPoint(moveInEndPoint.Address, (ushort)(moveInEndPoint.Port + 1));
                     Parent.Client.Send(oPacket);
                 }
             }

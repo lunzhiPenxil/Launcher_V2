@@ -65,19 +65,26 @@ namespace KartRider
 			try
 			{
 				string filePath = JsonHelper.GetFilePath();
-				if (string.IsNullOrEmpty(updateUrl))
-				{
-					var data = await Update.GetUpdateAsync().ConfigureAwait(false);
-					if (data != null)
+					if (string.IsNullOrEmpty(updateUrl))
 					{
-						updateUrl = data.update_prefix;
+						var data = await Update.GetUpdateAsync().ConfigureAwait(false);
+						if (data != null)
+						{
+							updateUrl = data.update_prefix;
+						}
+						else
+						{
+							MessageBox.Show("获取游戏版本失败！", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+						}
 					}
-					else
+					if (string.IsNullOrWhiteSpace(updateUrl))
 					{
-						MessageBox.Show("获取游戏版本失败！", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+						MessageBox.Show(
+							"服务端未配置补丁源（PatchUrl），无法自动更新游戏。\n请手动复制与服务端同版本的客户端后再试。",
+							"提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+						return;
 					}
-				}
-				await new PatchManager().StartPatchAsync(updateUrl, kartRiderDirectory).ConfigureAwait(false);
+					await new PatchManager().StartPatchAsync(updateUrl, kartRiderDirectory).ConfigureAwait(false);
 
 				PINFile val = new PINFile(Path.GetFullPath(Path.Combine(kartRiderDirectory, @"KartRider.pin")));
 				ProfileService.SettingConfig.ClientVersion = val.Header.MinorVersion;

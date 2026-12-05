@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
 using System.Collections.Concurrent;
@@ -43,31 +44,57 @@ public static class MultyPlayer
 
     public static IPEndPoint GetServerEndPoint(SessionGroup Parent)
     {
-        IPEndPoint serverEndPoint = Parent.Client.Socket.LocalEndPoint as IPEndPoint;
-        IPAddress clientEndPoint = ((IPEndPoint)Parent.Client.Socket.RemoteEndPoint).Address;
+        var setting = ProfileService.SettingConfig;
+        int serverPort = setting.ServerPort;
+        IPEndPoint localEndPoint = Parent?.Client?.Socket?.LocalEndPoint as IPEndPoint;
+        IPEndPoint remoteEndPoint = Parent?.Client?.Socket?.RemoteEndPoint as IPEndPoint;
 
-        // ServerIP 由 RouterListener.Start() 后台异步填充；
-        // 若尚未填充完成则走下方回退分支（配置 IP），绝不在通讯路径上同步等待网络请求
-        bool isLocalIP;
-        lock (RouterListener.RouterIPList)
+        // 1) IPv6/TinyMapper relay：服务端侧转发后连接来自回环，
+        //    客户端实际监听的是它本机的 127.0.0.1，因此公告回环地址。
+        if (!string.IsNullOrEmpty(setting.RelayAdvertise)
+            && remoteEndPoint != null
+            && IPAddress.IsLoopback(remoteEndPoint.Address)
+            && IPAddress.TryParse(setting.RelayAdvertise, out IPAddress relayAddress)
+            && relayAddress.AddressFamily == AddressFamily.InterNetwork)
         {
-            isLocalIP = RouterListener.RouterIPList.Contains(clientEndPoint.ToString());
+            return new IPEndPoint(relayAddress, serverPort);
         }
-        if (isLocalIP || LanIpGetter.IsInLocalSubnet(clientEndPoint.ToString()))
+
+        string mode = setting.AdvertiseMode ?? "local";
+
+        // 2) 固定公告地址：NAT/端口映射部署使用。
+        //    端口映射必须保持外部端口与内部端口一致（协议里没有外部端口字段）。
+        if (string.Equals(mode, "fixed", StringComparison.OrdinalIgnoreCase))
         {
-            return serverEndPoint;
+            if (!string.IsNullOrEmpty(setting.AdvertiseIP)
+                && setting.AdvertiseIP != "0.0.0.0"
+                && IPAddress.TryParse(setting.AdvertiseIP, out IPAddress fixedAddress)
+                && fixedAddress.AddressFamily == AddressFamily.InterNetwork)
+            {
+                return new IPEndPoint(fixedAddress, serverPort);
+            }
+            Log.Warn($"[ServerEndPoint] fixed 模式但 AdvertiseIP 无效（{setting.AdvertiseIP}），回退 LocalEndPoint");
         }
-        else if (!string.IsNullOrEmpty(RouterListener.ServerIP))
+        else if (string.Equals(mode, "any", StringComparison.OrdinalIgnoreCase))
         {
-            int serverPort = ProfileService.SettingConfig.ServerPort;
-            return new IPEndPoint(IPAddress.Parse(RouterListener.ServerIP), serverPort);
+            // 兼容回退：保留旧行为（客户端通常会用登录地址兜底）。
+            return new IPEndPoint(IPAddress.Any, serverPort);
         }
-        else
+
+        // 3) 默认：客户端实际连接到哪个本地地址，就公告哪个地址。
+        //    LAN / UU/N2N 虚拟局域网 / 公网直连都正确，不依赖“是否同子网”。
+        if (localEndPoint != null)
         {
-            string serverIP = LanIpGetter.IsIPv6(ProfileService.SettingConfig.ServerIP) ? "127.0.0.1" : ProfileService.SettingConfig.ServerIP;
-            int serverPort = ProfileService.SettingConfig.ServerPort;
-            return new IPEndPoint(IPAddress.Parse(serverIP), serverPort);
+            return localEndPoint;
         }
+
+        // 4) 兜底：用配置的服务器地址（IPv6 配置时客户端走 TinyMapper，127.0.0.1）。
+        string fallbackIP = LanIpGetter.IsIPv6(setting.ServerIP) ? "127.0.0.1" : setting.ServerIP;
+        if (IPAddress.TryParse(fallbackIP, out IPAddress fallback))
+        {
+            return new IPEndPoint(fallback, serverPort);
+        }
+        return new IPEndPoint(IPAddress.Loopback, serverPort);
     }
 
     public static uint ConvertTick()
@@ -1203,7 +1230,9 @@ public static class MultyPlayer
                 outPacket.WriteUInt(ClientManager.GetUserNO(p.Nickname));
                 IPEndPoint client = ClientManager.ClientToIPEndPoint(pConfig.Rider.ClientId);
                 // 端点无法解析时仅对该字段补占位，其余内容照常写入
-                outPacket.WriteEndPoint(client == null ? new IPEndPoint(IPAddress.Any, 0) : new IPEndPoint(client.Address, pConfig.Rider.P2pPort));
+                outPacket.WriteEndPoint((client == null || ProfileService.SettingConfig.DisableP2P)
+                    ? new IPEndPoint(IPAddress.Any, 0)
+                    : new IPEndPoint(client.Address, pConfig.Rider.P2pPort));
                 outPacket.WriteEndPoint(new IPEndPoint(IPAddress.Any, 0));
                 // 房间名关键字功能：识别“比赛”（隐藏昵称/装备）
                 if (room.RoomName.Contains("比赛") && !string.IsNullOrEmpty(nickname) && nickname != p.Nickname && !ob)
@@ -1313,7 +1342,9 @@ public static class MultyPlayer
                 outPacket.WriteUInt(ClientManager.GetUserNO(p.Nickname));
                 IPEndPoint client = ClientManager.ClientToIPEndPoint(pConfig.Rider.ClientId);
                 // 端点无法解析时仅对该字段补占位，其余内容照常写入
-                outPacket.WriteEndPoint(client == null ? new IPEndPoint(IPAddress.Any, 0) : new IPEndPoint(client.Address, pConfig.Rider.P2pPort));
+                outPacket.WriteEndPoint((client == null || ProfileService.SettingConfig.DisableP2P)
+                    ? new IPEndPoint(IPAddress.Any, 0)
+                    : new IPEndPoint(client.Address, pConfig.Rider.P2pPort));
                 outPacket.WriteEndPoint(new IPEndPoint(IPAddress.Any, 0));
                 outPacket.WriteString(p.Nickname);
             }

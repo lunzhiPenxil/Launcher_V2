@@ -25,9 +25,10 @@ public class LanIpGetter
 
             foreach (var address in properties.UnicastAddresses)
             {
-                // 只保留IPv4地址，且不是回环地址
+                // 只保留可用的 IPv4 地址（排除回环与 169.254 link-local）
                 if (address.Address.AddressFamily == AddressFamily.InterNetwork &&
-                    !IPAddress.IsLoopback(address.Address))
+                    !IPAddress.IsLoopback(address.Address) &&
+                    !IsIPv4LinkLocal(address.Address))
                 {
                     return address.Address.ToString();
                 }
@@ -38,9 +39,13 @@ public class LanIpGetter
         return "127.0.0.1";
     }
 
-    public static List<string> GetAllLocalLanIps()
+    /// <summary>
+    /// 所有可用 IPv4 地址及所属网卡名。
+    /// 会包含 UU Lanplay / N2N / ZeroTier 等虚拟网卡，排除回环与 169.254 link-local。
+    /// </summary>
+    public static List<(string Name, string Address)> GetAllLocalLanInterfaces()
     {
-        List<string> ips = new List<string>();
+        var result = new List<(string Name, string Address)>();
         NetworkInterface[] interfaces = NetworkInterface.GetAllNetworkInterfaces();
 
         foreach (var iface in interfaces)
@@ -53,13 +58,31 @@ public class LanIpGetter
             foreach (var address in properties.UnicastAddresses)
             {
                 if (address.Address.AddressFamily == AddressFamily.InterNetwork &&
-                    !IPAddress.IsLoopback(address.Address))
+                    !IPAddress.IsLoopback(address.Address) &&
+                    !IsIPv4LinkLocal(address.Address))
                 {
-                    ips.Add(address.Address.ToString());
+                    result.Add((iface.Name, address.Address.ToString()));
                 }
             }
         }
+        return result;
+    }
+
+    public static List<string> GetAllLocalLanIps()
+    {
+        List<string> ips = new List<string>();
+        foreach (var item in GetAllLocalLanInterfaces())
+        {
+            ips.Add(item.Address);
+        }
         return ips;
+    }
+
+    /// <summary>169.254.0.0/16（APIPA/link-local），对别人不可达，不应公告或展示。</summary>
+    private static bool IsIPv4LinkLocal(IPAddress address)
+    {
+        byte[] bytes = address.GetAddressBytes();
+        return bytes.Length == 4 && bytes[0] == 169 && bytes[1] == 254;
     }
 
     /// <summary>
@@ -83,7 +106,8 @@ public class LanIpGetter
             foreach (var addr in iface.GetIPProperties().UnicastAddresses)
             {
                 if (addr.Address.AddressFamily != AddressFamily.InterNetwork ||
-                    IPAddress.IsLoopback(addr.Address))
+                    IPAddress.IsLoopback(addr.Address) ||
+                    IsIPv4LinkLocal(addr.Address))
                     continue;
 
                 IPAddress mask = addr.IPv4Mask;

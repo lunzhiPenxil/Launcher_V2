@@ -6,7 +6,10 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Windows.Forms;
 using System.Xml;
 using System.Linq;
@@ -39,10 +42,16 @@ namespace KartRider
         public static Setting SettingDlg;
         public static bool SpeedPatch;
         public static bool PreventItem;
+
+        /// <summary>
+        /// 当前客户端是否连接“本机服务端”（回环或本机网卡地址）。
+        /// 远程模式下不启动本地服务端，StartGame 也不等待本机 ClientManager 的连接事件。
+        /// </summary>
+        public static bool IsLocalServerMode;
         public static Encoding targetEncoding = Encoding.UTF8;
 
         [STAThread]
-        private static async Task Main(string[] args)
+        private static void Main(string[] args)
         {
             // 分配控制台
             AllocConsole();
@@ -86,8 +95,18 @@ namespace KartRider
                 ProfileService.LoadSettings();
                 ApplyLogSettings();
                 ClientItemRules.SetEnabled(!noKartRules);
-                // 检查更新：AutoUpdate 开启时静默更新，关闭时弹窗提示
-                await Update.UpdateDataAsync(ProfileService.SettingConfig.AutoUpdate);
+                // 启动器自更新：私服/定制构建默认关闭，避免被上游 Launcher.exe 覆盖。
+                // 需要时在 Settings.json 里设 "SelfUpdate": true。
+                if (ProfileService.SettingConfig.SelfUpdate)
+                {
+                    // AutoUpdate 开启时静默更新，关闭时弹窗提示
+                    // 在 UI 线程启动前阻塞等待，保持 [STAThread] 主线程不被 async 续体切走
+                    Update.UpdateDataAsync(ProfileService.SettingConfig.AutoUpdate).GetAwaiter().GetResult();
+                }
+                else
+                {
+                    Log.Info("[Update] 启动器自更新已禁用（SelfUpdate=false）");
+                }
                 string TCGame = "HKEY_CURRENT_USER\\Software\\TCGame\\kart";
                 string RootDirectory = (string)Registry.GetValue(TCGame, "gamepath", null);
                 if (File.Exists(FileName.pinFile) && File.Exists(FileName.KartRider))
@@ -125,36 +144,35 @@ namespace KartRider
 
                     global::KartRider.Packet.BuiltInPacketRegistry.RegisterAll();
 
-                    if (LanIpGetter.IsIPv6(ProfileService.SettingConfig.ServerIP))
+                    // 客户端不再启动本地服务端：TCP/UDP/Msgr 监听、心跳和房间巡检全部由
+                    // 独立的 Server.exe 负责。这里只决定连接方式：
+                    //   IPv6          -> TinyMapper 本地转发到远端
+                    //   本机地址      -> 确保本机 Server.exe 已启动（AutoStartServer）
+                    //   远程 IPv4     -> 直接连接，不启动任何本地服务
+                    string serverIP = ProfileService.SettingConfig.ServerIP;
+                    bool isIPv6 = LanIpGetter.IsIPv6(serverIP);
+                    Program.IsLocalServerMode = !isIPv6 && IsLocalServerTarget(serverIP);
+                    FillRouterIpList();
+
+                    if (isIPv6)
                     {
                         // IPv6 远程服务器模式：仅启动端口转发（客户端 → IPv6 服务器）
-                        // 不启动 RouterListener，避免端口冲突（SocketError 10048）
+                        // 不启动任何本地监听，避免端口冲突（SocketError 10048）
                         TinyMapper.ClientStart();
+                    }
+                    else if (Program.IsLocalServerMode)
+                    {
+                        EnsureLocalServerRunningAsync(RootDirectory, pinFile).GetAwaiter().GetResult();
                     }
                     else
                     {
-                        try
-                        {
-                            RouterListener.Start();
-                        }
-                        catch (System.Net.Sockets.SocketException)
-                        {
-                            LauncherSystem.MessageBoxType2();
-                        }
-                        catch (Exception ex)
-                        {
-                            Log.Debug($"启动路由器监听失败: {ex.Message}");
-                        }
+                        Log.Info($"[Client] 远程服务器模式: {serverIP}:{ProfileService.SettingConfig.ServerPort}，不启动本地服务端");
                     }
 
-                    PatchManager.StartUpdateAsync(RootDirectory).Wait();
+                    PatchManager.StartUpdateAsync(RootDirectory).GetAwaiter().GetResult();
 
-                    Metrics.StartSampler();
-                    if (ProfileService.SettingConfig.AdminPort > 0)
-                    {
-                        AdminHistory.ResetOnlineFlags();
-                        LocalAdminApi.Start(ProfileService.SettingConfig.AdminPort, ProfileService.SettingConfig.AdminToken);
-                    }
+                    // 管理后台、心跳监控、房间一致性巡检都属于服务端职责，
+                    // 客户端进程不再启动它们，避免与 Server.exe 抢端口。
 
                     PINFile val = new PINFile(pinFile);
                     ProfileService.SettingConfig.ClientVersion = val.Header.MinorVersion;
@@ -184,6 +202,182 @@ namespace KartRider
                     Launcher.pinFileBak = pinFileBak;
                     Application.Run(StartLauncher);
                 }
+            }
+        }
+
+        /// <summary>是否把 ServerIP 视为“本机服务端”（回环或本机任一网卡地址，包括虚拟网卡）。</summary>
+        private static bool IsLocalServerTarget(string serverIP)
+        {
+            if (string.IsNullOrWhiteSpace(serverIP))
+            {
+                return true; // 默认 127.0.0.1
+            }
+            if (string.Equals(serverIP, "localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            if (!IPAddress.TryParse(serverIP, out IPAddress address))
+            {
+                return false;
+            }
+            if (IPAddress.IsLoopback(address))
+            {
+                return true;
+            }
+            if (address.AddressFamily != AddressFamily.InterNetwork)
+            {
+                return false;
+            }
+            try
+            {
+                return LanIpGetter.GetAllLocalLanIps().Contains(serverIP);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 客户端不再启动 RouterListener，但 PatchManager 仍用 RouterIPList 判断
+        /// “是否本机服务端模式”（决定是否 RhoDump）。这里只填充地址列表，不监听端口。
+        /// </summary>
+        private static void FillRouterIpList()
+        {
+            try
+            {
+                var ips = LanIpGetter.GetAllLocalLanIps();
+                ips.Add("127.0.0.1");
+                RouterListener.RouterIPList = ips;
+            }
+            catch (Exception ex)
+            {
+                Log.Debug($"[Client] 填充本机 IP 列表失败: {ex.Message}");
+            }
+        }
+
+        private const int ServerWaitTimeoutMs = 60000;
+
+        /// <summary>本机服务端模式：确保 Server.exe 已在监听。</summary>
+        private static async Task EnsureLocalServerRunningAsync(string kartRiderDirectory, string pinFile)
+        {
+            int port = ProfileService.SettingConfig.ServerPort;
+            if (await IsTcpPortOpenAsync(port, 400))
+            {
+                Log.Info($"[Client] 本机服务端已在运行（端口 {port}）");
+                return;
+            }
+
+            if (!ProfileService.SettingConfig.AutoStartServer)
+            {
+                Log.Warn($"[Client] 本机服务端未运行，且 AutoStartServer=false；请先启动 Server.exe");
+                return;
+            }
+
+            string serverExe = ResolveServerExePath();
+            if (!File.Exists(serverExe))
+            {
+                Log.Warn($"[Client] 找不到服务端程序: {serverExe}");
+                MessageBox.Show(
+                    $"找不到服务端程序：\n{serverExe}\n\n请把 Server.exe 放到启动器目录，或在设置中指定 ServerExePath。",
+                    "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            try
+            {
+                Log.Info($"[Client] 正在启动本机服务端: {serverExe}");
+                var startInfo = new ProcessStartInfo(serverExe)
+                {
+                    WorkingDirectory = Path.GetDirectoryName(serverExe) ?? FileName.appDir,
+                    UseShellExecute = true
+                };
+
+                // 启动器可能不在游戏目录内，显式把游戏目录/PIN 传给服务端。
+                // 用 Arguments 字符串而不是 ArgumentList：UseShellExecute=true 时兼容性最好。
+                var args = new StringBuilder();
+                void AddArg(string value)
+                {
+                    if (args.Length > 0) args.Append(' ');
+                    args.Append(value);
+                }
+
+                AddArg("--port");
+                AddArg(port.ToString());
+                AddArg("--data-dir");
+                AddArg($"\"{Path.GetFullPath(kartRiderDirectory)}\"");
+                AddArg("--pin");
+                AddArg($"\"{Path.GetFullPath(pinFile)}\"");
+
+                var setting = ProfileService.SettingConfig;
+                if (!string.IsNullOrEmpty(setting.AdvertiseMode))
+                {
+                    AddArg("--advertise-mode");
+                    AddArg($"\"{setting.AdvertiseMode}\"");
+                }
+                if (!string.IsNullOrEmpty(setting.AdvertiseIP))
+                {
+                    AddArg("--advertise");
+                    AddArg(setting.AdvertiseIP);
+                }
+                if (!string.IsNullOrEmpty(setting.RelayAdvertise))
+                {
+                    AddArg("--relay-advertise");
+                    AddArg(setting.RelayAdvertise);
+                }
+                // 显式覆盖服务端 Settings.json 里的值，保证设置页的勾选立即生效
+                AddArg(setting.DisableP2P ? "--disable-p2p" : "--enable-p2p");
+                startInfo.Arguments = args.ToString();
+
+                Process.Start(startInfo);
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"[Client] 启动本机服务端失败: {ex.Message}", ex);
+                MessageBox.Show($"启动服务端失败：\n{ex.Message}", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            for (int elapsed = 0; elapsed < ServerWaitTimeoutMs; elapsed += 250)
+            {
+                await Task.Delay(250);
+                if (await IsTcpPortOpenAsync(port, 250))
+                {
+                    Log.Info($"[Client] 服务端已就绪（端口 {port}）");
+                    return;
+                }
+            }
+
+            Log.Warn($"[Client] 等待服务端端口 {port} 超时（{ServerWaitTimeoutMs / 1000} 秒）");
+            MessageBox.Show(
+                $"服务端启动超时（端口 {port}）。\n请查看服务端控制台/Logs 目录中的错误信息。",
+                "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        private static string ResolveServerExePath()
+        {
+            string configured = ProfileService.SettingConfig.ServerExePath;
+            if (!string.IsNullOrWhiteSpace(configured))
+            {
+                return Path.IsPathRooted(configured)
+                    ? configured
+                    : Path.GetFullPath(Path.Combine(FileName.appDir, configured));
+            }
+            return Path.Combine(FileName.appDir, "Server.exe");
+        }
+
+        private static async Task<bool> IsTcpPortOpenAsync(int port, int timeoutMs)
+        {
+            try
+            {
+                using var client = new TcpClient();
+                using var cts = new CancellationTokenSource(timeoutMs);
+                await client.ConnectAsync(IPAddress.Loopback, port, cts.Token);
+                return true;
+            }
+            catch
+            {
+                return false;
             }
         }
 

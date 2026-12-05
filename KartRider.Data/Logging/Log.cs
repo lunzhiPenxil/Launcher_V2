@@ -187,7 +187,14 @@ namespace KartRider.Logging
             {
                 if (_console)
                 {
-                    Console.WriteLine(line);
+                    try
+                    {
+                        Console.WriteLine(line);
+                    }
+                    catch
+                    {
+                        // 控制台/管道已关闭（例如管理器退出）时不要影响服务端运行，文件日志继续写
+                    }
                 }
                 if (_writer != null && _fileEnabled)
                 {

@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- 阶段 1：服务端不创建窗体，但大量共享 Packet 文件仍保留
+         using System.Windows.Forms(.Design)，因此暂时需要该引用；
+         阶段 2 清理 using 后改为 net8.0 纯控制台。 -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>Server</AssemblyName>
+    <RootNamespace>KartRider</RootNamespace>
+    <RollForward>Major</RollForward>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <NuGetAudit>False</NuGetAudit>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <WarningLevel>0</WarningLevel>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\KartRider.Data\**\*.cs"
+             Exclude="..\KartRider.Data\Forms\**;
+                      ..\KartRider.Data\Program.cs;
+                      ..\KartRider.Data\Update.cs;
+                      ..\KartRider.Data\GameUpdate.cs;
+                      ..\KartRider.Data\LauncherSystem.cs;
+                      ..\KartRider.Data\StartGame.cs;
+                      ..\KartRider.Data\RhoPacker.cs" />
+    <Compile Include="..\KartriderLibrary\**\*.cs" />
+    <Compile Include="ServerProgram.cs" />
+    <Compile Include="ServerCompat.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Ionic.Zlib.Core" Version="1.0.0" />
+  </ItemGroup>
+</Project>
