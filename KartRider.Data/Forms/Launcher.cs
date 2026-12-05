@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -54,6 +55,56 @@ namespace KartRider
         private void OnFormClosing(object sender, FormClosingEventArgs e)
         {
             RestorePinFile();
+        }
+
+        /// <summary>打开同目录的 ServerManager.exe（服务端图形管理器）。</summary>
+        private void ServerManager_Button_Click(object sender, EventArgs e)
+        {
+            string path = Path.Combine(FileName.appDir, "ServerManager.exe");
+            if (!File.Exists(path))
+            {
+                MessageBox.Show(
+                    $"找不到服务端管理器：\n{path}\n\n请把 ServerManager.exe 放到启动器同目录。",
+                    "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            try
+            {
+                Process.Start(new ProcessStartInfo(path)
+                {
+                    WorkingDirectory = FileName.appDir,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"[Launcher] 打开服务端管理器失败: {ex.Message}", ex);
+                MessageBox.Show($"打开服务端管理器失败：\n{ex.Message}", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        /// <summary>复制本机所有可用 IPv4（含 UU Lanplay/N2N 虚拟网卡）。</summary>
+        private void CopyIp_Button_Click(object sender, EventArgs e)
+        {
+            var interfaces = LanIpGetter.GetAllLocalLanInterfaces();
+            if (interfaces.Count == 0)
+            {
+                MessageBox.Show("未找到可用 IPv4。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            string text = string.Join(Environment.NewLine, interfaces.Select(x => $"{x.Address} ({x.Name})"));
+            try
+            {
+                Clipboard.SetText(text);
+                MessageBox.Show(
+                    "已复制本机 IPv4（含虚拟网卡）：\n" + text +
+                    "\n\n虚拟局域网联机时，把服务端的虚拟网卡地址发给队友。",
+                    "本机 IP", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"复制失败：{ex.Message}", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void OnLoad(object sender, EventArgs e)

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using ExcData;
@@ -34,21 +35,17 @@ namespace KartRider
             ProfileService.SettingConfig.AutoUpdate = AutoUpdate.Checked;
             ProfileService.SettingConfig.AutoStartServer = AutoStartServer.Checked;
             ProfileService.SettingConfig.DisableP2P = DisableP2P.Checked;
+            ProfileService.SettingConfig.GameDir = GameDir.Text.Trim();
+            ProfileService.SettingConfig.ServerExePath = ServerExePath.Text.Trim();
             ProfileService.SaveSettings();
             if (update)
             {
-                // 停止本地服务端，释放端口，避免与 ClientStart 端口冲突
-                RouterListener.Stop();
-                if (LanIpGetter.IsIPv6(ProfileService.SettingConfig.ServerIP))
-                {
-                    TinyMapper.ClientStart();
-                    PatchManager.StartUpdateAsync(Program.LauncherDlg.kartRiderDirectory);
-                }
-                else
-                {
-                    RouterListener.Start();
-                    PatchManager.StartUpdateAsync(Program.LauncherDlg.kartRiderDirectory);
-                }
+                // 客户端不再在本进程启动服务端；连接目标变化需要重启启动器才能重新初始化
+                // （服务端进程由 Server.exe/ServerManager 管理）。
+                Log.Info("[Setting] 服务器地址/端口已修改，重启启动器后生效");
+                MessageBox.Show(
+                    "服务器地址或端口已修改。\n请关闭并重新打开启动器，再启动游戏。",
+                    "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 
@@ -64,6 +61,8 @@ namespace KartRider
             AutoUpdate.Checked = ProfileService.SettingConfig.AutoUpdate;
             AutoStartServer.Checked = ProfileService.SettingConfig.AutoStartServer;
             DisableP2P.Checked = ProfileService.SettingConfig.DisableP2P;
+            GameDir.Text = ProfileService.SettingConfig.GameDir;
+            ServerExePath.Text = ProfileService.SettingConfig.ServerExePath;
             foreach (string key in SpeedType.speedNames[ProfileService.SettingConfig.Version].Keys)
             {
                 Speed_comboBox.Items.Add(key);
@@ -171,6 +170,40 @@ namespace KartRider
                 "本机 IPv4（已复制到剪贴板）：\n" + text +
                 "\n\n如果使用 UU 云联机/N2N，请把虚拟网卡地址发给队友作为服务器 IP。",
                 "本机 IP", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        private void GameDirBrowse_Click(object sender, EventArgs e)
+        {
+            using var dialog = new FolderBrowserDialog
+            {
+                Description = "选择跑跑卡丁车客户端目录（含 KartRider.exe、KartRider.pin、Data）",
+                SelectedPath = Directory.Exists(GameDir.Text) ? GameDir.Text : FileName.appDir
+            };
+            if (dialog.ShowDialog(this) == DialogResult.OK)
+            {
+                GameDir.Text = dialog.SelectedPath;
+            }
+        }
+
+        private void ServerExeBrowse_Click(object sender, EventArgs e)
+        {
+            using var dialog = new OpenFileDialog
+            {
+                Filter = "Server.exe|Server.exe|可执行文件|*.exe|所有文件|*.*",
+                CheckFileExists = true
+            };
+            if (!string.IsNullOrWhiteSpace(ServerExePath.Text))
+            {
+                string dir = Path.GetDirectoryName(ServerExePath.Text);
+                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                {
+                    dialog.InitialDirectory = dir;
+                }
+            }
+            if (dialog.ShowDialog(this) == DialogResult.OK)
+            {
+                ServerExePath.Text = dialog.FileName;
+            }
         }
 
         private void Proxy_comboBox_SelectedIndexChanged(object sender, EventArgs e)

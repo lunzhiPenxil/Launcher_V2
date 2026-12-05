@@ -109,7 +109,16 @@ namespace KartRider
                 }
                 string TCGame = "HKEY_CURRENT_USER\\Software\\TCGame\\kart";
                 string RootDirectory = (string)Registry.GetValue(TCGame, "gamepath", null);
-                if (File.Exists(FileName.pinFile) && File.Exists(FileName.KartRider))
+
+                // 客户端设置里显式指定的游戏目录优先（便于客户端和启动器分目录安装）
+                string configuredGameDir = ProfileService.SettingConfig.GameDir;
+                if (!string.IsNullOrWhiteSpace(configuredGameDir)
+                    && File.Exists(Path.Combine(configuredGameDir, "KartRider.pin"))
+                    && File.Exists(Path.Combine(configuredGameDir, "KartRider.exe")))
+                {
+                    RootDirectory = Path.GetFullPath(configuredGameDir);
+                }
+                else if (File.Exists(FileName.pinFile) && File.Exists(FileName.KartRider))
                 {
                     RootDirectory = FileName.appDir;
                 }

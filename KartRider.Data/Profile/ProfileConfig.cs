@@ -123,6 +123,12 @@ namespace Profile
         public string ServerExePath { get; set; } = "";
 
         /// <summary>
+        /// 客户端：游戏目录（含 KartRider.exe / KartRider.pin / Data）。
+        /// 为空时按“启动器同目录 → TCGame 注册表”的顺序自动探测。
+        /// </summary>
+        public string GameDir { get; set; } = "";
+
+        /// <summary>
         /// 服务端公告地址模式：
         ///   local（默认）= 当前 TCP 会话的 LocalEndPoint（LAN/虚拟局域网/公网直连都正确）
         ///   fixed        = AdvertiseIP

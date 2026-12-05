@@ -29,6 +29,12 @@ namespace KartRider
             AutoStartServer = new CheckBox();
             DisableP2P = new CheckBox();
             LocalIpButton = new Button();
+            GameDir = new TextBox();
+            GameDir_label = new Label();
+            GameDirBrowse = new Button();
+            ServerExePath = new TextBox();
+            ServerExePath_label = new Label();
+            ServerExeBrowse = new Button();
             SuspendLayout();
             // 
             // PlayerName
@@ -234,12 +240,66 @@ namespace KartRider
             LocalIpButton.UseVisualStyleBackColor = true;
             LocalIpButton.Click += LocalIpButton_Click;
             // 
+            // GameDir
+            // 
+            GameDir.Location = new System.Drawing.Point(68, 227);
+            GameDir.Name = "GameDir";
+            GameDir.Size = new System.Drawing.Size(114, 23);
+            GameDir.TabIndex = 15;
+            // 
+            // GameDir_label
+            // 
+            GameDir_label.AutoSize = true;
+            GameDir_label.ForeColor = System.Drawing.Color.Blue;
+            GameDir_label.Location = new System.Drawing.Point(19, 231);
+            GameDir_label.Name = "GameDir_label";
+            GameDir_label.Size = new System.Drawing.Size(30, 12);
+            GameDir_label.Text = "游戏:";
+            // 
+            // GameDirBrowse
+            // 
+            GameDirBrowse.ForeColor = System.Drawing.Color.Blue;
+            GameDirBrowse.Location = new System.Drawing.Point(190, 227);
+            GameDirBrowse.Name = "GameDirBrowse";
+            GameDirBrowse.Size = new System.Drawing.Size(72, 23);
+            GameDirBrowse.TabIndex = 16;
+            GameDirBrowse.Text = "浏览...";
+            GameDirBrowse.UseVisualStyleBackColor = true;
+            GameDirBrowse.Click += GameDirBrowse_Click;
+            // 
+            // ServerExePath
+            // 
+            ServerExePath.Location = new System.Drawing.Point(68, 256);
+            ServerExePath.Name = "ServerExePath";
+            ServerExePath.Size = new System.Drawing.Size(114, 23);
+            ServerExePath.TabIndex = 17;
+            // 
+            // ServerExePath_label
+            // 
+            ServerExePath_label.AutoSize = true;
+            ServerExePath_label.ForeColor = System.Drawing.Color.Blue;
+            ServerExePath_label.Location = new System.Drawing.Point(19, 260);
+            ServerExePath_label.Name = "ServerExePath_label";
+            ServerExePath_label.Size = new System.Drawing.Size(30, 12);
+            ServerExePath_label.Text = "服务端:";
+            // 
+            // ServerExeBrowse
+            // 
+            ServerExeBrowse.ForeColor = System.Drawing.Color.Blue;
+            ServerExeBrowse.Location = new System.Drawing.Point(190, 256);
+            ServerExeBrowse.Name = "ServerExeBrowse";
+            ServerExeBrowse.Size = new System.Drawing.Size(72, 23);
+            ServerExeBrowse.TabIndex = 18;
+            ServerExeBrowse.Text = "浏览...";
+            ServerExeBrowse.UseVisualStyleBackColor = true;
+            ServerExeBrowse.Click += ServerExeBrowse_Click;
+            // 
             // Setting
             // 
             AutoScaleDimensions = new System.Drawing.SizeF(6F, 12F);
             AutoScaleMode = AutoScaleMode.Font;
             BackColor = SystemColors.Control;
-            ClientSize = new System.Drawing.Size(273, 229);
+            ClientSize = new System.Drawing.Size(273, 290);
             Controls.Add(PlayerName);
             Controls.Add(Name_label);
             Controls.Add(ServerIP);
@@ -261,6 +321,12 @@ namespace KartRider
             Controls.Add(AutoStartServer);
             Controls.Add(DisableP2P);
             Controls.Add(LocalIpButton);
+            Controls.Add(GameDir);
+            Controls.Add(GameDir_label);
+            Controls.Add(GameDirBrowse);
+            Controls.Add(ServerExePath);
+            Controls.Add(ServerExePath_label);
+            Controls.Add(ServerExeBrowse);
             Font = new System.Drawing.Font("宋体", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 134);
             FormBorderStyle = FormBorderStyle.FixedToolWindow;
             Icon = Icon.ExtractAssociatedIcon(Process.GetCurrentProcess().MainModule.FileName);
@@ -289,6 +355,12 @@ namespace KartRider
         private CheckBox AutoStartServer;
         private CheckBox DisableP2P;
         private Button LocalIpButton;
+        private TextBox GameDir;
+        private Label GameDir_label;
+        private Button GameDirBrowse;
+        private TextBox ServerExePath;
+        private Label ServerExePath_label;
+        private Button ServerExeBrowse;
         private Label Name_label;
         private Label IP_label;
         private Label Port_label;

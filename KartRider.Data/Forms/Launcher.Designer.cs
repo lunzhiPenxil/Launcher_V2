@@ -12,6 +12,8 @@ namespace KartRider
             Setting_Button = new Button();
             button_ToggleTerminal = new Button();
             ConsoleLogger = new Button();
+            ServerManager_Button = new Button();
+            CopyIp_Button = new Button();
             label_Client = new Label();
             ClientVersion = new Label();
             VersionLabel = new Label();
@@ -57,6 +59,26 @@ namespace KartRider
             ConsoleLogger.Text = "输出";
             ConsoleLogger.UseVisualStyleBackColor = true;
             ConsoleLogger.Click += ConsoleLogger_Click;
+            // 
+            // ServerManager_Button
+            // 
+            ServerManager_Button.Location = new System.Drawing.Point(19, 107);
+            ServerManager_Button.Name = "ServerManager_Button";
+            ServerManager_Button.Size = new System.Drawing.Size(114, 23);
+            ServerManager_Button.TabIndex = 8;
+            ServerManager_Button.Text = "服务端管理";
+            ServerManager_Button.UseVisualStyleBackColor = true;
+            ServerManager_Button.Click += ServerManager_Button_Click;
+            // 
+            // CopyIp_Button
+            // 
+            CopyIp_Button.Location = new System.Drawing.Point(141, 107);
+            CopyIp_Button.Name = "CopyIp_Button";
+            CopyIp_Button.Size = new System.Drawing.Size(114, 23);
+            CopyIp_Button.TabIndex = 9;
+            CopyIp_Button.Text = "复制本机IP";
+            CopyIp_Button.UseVisualStyleBackColor = true;
+            CopyIp_Button.Click += CopyIp_Button_Click;
             // 
             // label_Client
             // 
@@ -116,6 +138,8 @@ namespace KartRider
             Controls.Add(Setting_Button);
             Controls.Add(button_ToggleTerminal);
             Controls.Add(ConsoleLogger);
+            Controls.Add(ServerManager_Button);
+            Controls.Add(CopyIp_Button);
             Controls.Add(ClientVersion);
             Controls.Add(label_Client);
             Controls.Add(VersionLabel);
@@ -137,6 +161,8 @@ namespace KartRider
         private Button Setting_Button;
         private Button button_ToggleTerminal;
         private Button ConsoleLogger;
+        private Button ServerManager_Button;
+        private Button CopyIp_Button;
         private Label label_Client;
         private Label ClientVersion;
         private Label Launcher_label;

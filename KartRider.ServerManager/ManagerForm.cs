@@ -159,12 +159,23 @@ namespace KartRider.ServerManager
             _openAdminButton = MakeButton("打开管理后台", (s, e) => OpenAdmin());
             _copyIpButton = MakeButton("复制本机 IP", (s, e) => CopySelectedIp());
             _firewallButton = MakeButton("复制防火墙命令", (s, e) => CopyFirewallCommand());
+            var restartButton = MakeButton("重启服务端", (s, e) => { StopServer(); StartServer(); });
+            var openDataButton = MakeButton("打开数据目录", (s, e) => OpenDirectory(GetDataDir()));
+            var openLogsButton = MakeButton("打开日志目录", (s, e) => OpenDirectory(Path.Combine(GetServerDir(), "Logs")));
+            var openProfileButton = MakeButton("打开存档目录", (s, e) => OpenDirectory(Path.Combine(GetServerDir(), "Profile")));
+            var downloadGameButton = MakeButton("下载游戏数据", (s, e) =>
+                OpenUrl("https://github.com/brownsugar/popkart-client-archive/releases"));
             buttons.Controls.Add(_startButton);
             buttons.Controls.Add(_stopButton);
+            buttons.Controls.Add(restartButton);
             buttons.Controls.Add(_validateButton);
             buttons.Controls.Add(_openAdminButton);
             buttons.Controls.Add(_copyIpButton);
             buttons.Controls.Add(_firewallButton);
+            buttons.Controls.Add(openDataButton);
+            buttons.Controls.Add(openLogsButton);
+            buttons.Controls.Add(openProfileButton);
+            buttons.Controls.Add(downloadGameButton);
             settings.Controls.Add(buttons, 0, 7);
             settings.SetColumnSpan(buttons, 4);
 
@@ -655,6 +666,52 @@ namespace KartRider.ServerManager
             {
                 _statusLabel.Text = "未运行";
                 _statusLabel.ForeColor = Color.DarkRed;
+            }
+        }
+
+        private string GetServerDir()
+        {
+            string exe = _serverExeBox.Text.Trim();
+            if (string.IsNullOrEmpty(exe))
+            {
+                exe = Path.Combine(AppContext.BaseDirectory, "Server.exe");
+            }
+            return Path.GetDirectoryName(exe) ?? AppContext.BaseDirectory;
+        }
+
+        private string GetDataDir()
+        {
+            string data = _dataDirBox.Text.Trim();
+            return string.IsNullOrEmpty(data) ? GetServerDir() : data;
+        }
+
+        private void OpenDirectory(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+            try
+            {
+                Directory.CreateDirectory(path);
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                AppendLog($"[管理器] 打开目录失败 {path}: {ex.Message}");
+                MessageBox.Show($"打开目录失败：\n{ex.Message}", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void OpenUrl(string url)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                AppendLog("[管理器] 打开链接失败: " + ex.Message);
             }
         }
 
