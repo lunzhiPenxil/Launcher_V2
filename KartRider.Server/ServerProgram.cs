@@ -28,6 +28,7 @@ namespace KartRider
     ///   --advertise 192.168.1.10              （fixed 模式/NAT）
     ///   --relay-advertise 127.0.0.1           （IPv6 TinyMapper 客户端）
     ///   --disable-p2p                         （虚拟局域网/公网推荐）
+    ///   --single-port                         只开放 TCP/UDP 主端口（聊天/好友不可用）
     ///   --admin-port 39314
     ///   --admin-token change-me
     /// </summary>
@@ -59,7 +60,7 @@ namespace KartRider
 
                 Log.Info($"[Server] 端口={ProfileService.SettingConfig.ServerPort}，公告模式={ProfileService.SettingConfig.AdvertiseMode}，"
                          + $"AdvertiseIP={ProfileService.SettingConfig.AdvertiseIP}，RelayAdvertise={ProfileService.SettingConfig.RelayAdvertise}，"
-                         + $"DisableP2P={ProfileService.SettingConfig.DisableP2P}");
+                         + $"DisableP2P={ProfileService.SettingConfig.DisableP2P}，SinglePort={ProfileService.SettingConfig.SinglePort}");
                 foreach (var nic in LanIpGetter.GetAllLocalLanInterfaces())
                 {
                     Log.Info($"[Server] 本机地址: {nic.Address} ({nic.Name})");
@@ -206,6 +207,10 @@ namespace KartRider
             {
                 ProfileService.SettingConfig.DisableP2P = options.DisableP2P.Value;
             }
+            if (options.SinglePort.HasValue)
+            {
+                ProfileService.SettingConfig.SinglePort = options.SinglePort.Value;
+            }
             if (options.AdminPort.HasValue)
             {
                 ProfileService.SettingConfig.AdminPort = (ushort)options.AdminPort.Value;
@@ -315,6 +320,8 @@ namespace KartRider
             Console.WriteLine("  --advertise <ipv4>         fixed 模式公告地址（NAT/端口映射）");
             Console.WriteLine("  --relay-advertise <ipv4>   IPv6/TinyMapper relay 客户端公告地址（通常 127.0.0.1）");
             Console.WriteLine("  --disable-p2p / --enable-p2p");
+            Console.WriteLine("  --single-port              只开放 TCP/UDP 主端口（聊天/好友不可用）");
+            Console.WriteLine("  --multi-port               恢复 P2P(+1)/Msgr(+2) 端口");
             Console.WriteLine("  --admin-port <n>           管理接口端口（0=关闭，默认 39314）");
             Console.WriteLine("  --admin-token <token>      管理接口令牌");
             Console.WriteLine("  --speed-patch              启用客户端速度补丁参数（服务端侧）");
@@ -332,6 +339,7 @@ namespace KartRider
             public string AdvertiseIP;
             public string RelayAdvertise;
             public bool? DisableP2P;
+            public bool? SinglePort;
             public int? AdminPort;
             public string AdminToken;
             public bool SpeedPatch;
@@ -395,6 +403,12 @@ namespace KartRider
                             break;
                         case "--enable-p2p":
                             o.DisableP2P = false;
+                            break;
+                        case "--single-port":
+                            o.SinglePort = true;
+                            break;
+                        case "--multi-port":
+                            o.SinglePort = false;
                             break;
                         case "--admin-port":
                             if (int.TryParse(NextValue(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int adminPort))

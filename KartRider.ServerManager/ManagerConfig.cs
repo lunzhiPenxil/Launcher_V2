@@ -11,6 +11,7 @@ namespace KartRider.ServerManager
         public string AdvertiseIP { get; set; } = "";
         public string RelayAdvertise { get; set; } = "";
         public bool DisableP2P { get; set; } = true;
+        public bool SinglePort { get; set; } = false;
         public int AdminPort { get; set; } = 39314;
         public string AdminToken { get; set; } = "";
         public string FirewallRemoteIP { get; set; } = "172.16.0.0/12";

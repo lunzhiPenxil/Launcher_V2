@@ -152,6 +152,13 @@ namespace Profile
         /// </summary>
         public bool DisableP2P { get; set; } = true;
 
+        /// <summary>
+        /// 服务端：单端口模式。只监听 TCP/UDP 主端口，不再监听 P2P(+1)/Msgr(+2)；
+        /// 游戏 UDP 与 P2P 均走主端口，聊天/好友等 Messenger 功能不可用。
+        /// 适用于防火墙只能开放一个端口号（需同时允许 TCP 和 UDP）的环境。
+        /// </summary>
+        public bool SinglePort { get; set; } = false;
+
         /// <summary>服务端：游戏数据根目录（含 Data 子目录与 KartRider.pin）。空=服务端 exe 目录。</summary>
         public string GameDataDir { get; set; } = "";
 

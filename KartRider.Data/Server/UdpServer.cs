@@ -259,7 +259,7 @@ namespace KartRider
                 UdpPeer peer = GetOrCreatePeer(nickname, clientEP, hash);
                 peer.LastSeen = Environment.TickCount64;
                 udpLastActivity[nickname] = peer.LastSeen;
-                p2p = peer.P2P && !ProfileService.SettingConfig.DisableP2P;
+                p2p = peer.P2P && !ProfileService.SettingConfig.DisableP2P && !ProfileService.SettingConfig.SinglePort;
                 // 开局等待期：收到任意 UDP 包也算“客户端在线/已就绪”
                 RoomManager.MarkPlayerPacket(nickname);
 
@@ -457,6 +457,7 @@ namespace KartRider
                     {
                         created.ClientId = config.Rider.ClientId;
                         created.P2P = !ProfileService.SettingConfig.DisableP2P
+                            && !ProfileService.SettingConfig.SinglePort
                             && clientEP.Equals(new IPEndPoint(client.Address, config.Rider.UdpPort));
                     }
                 }
@@ -563,7 +564,9 @@ namespace KartRider
         {
             if (!string.IsNullOrEmpty(nickname) && udpClients.TryGetValue(nickname, out UdpPeer peer) && peer.EndPoint != null)
             {
-                return (peer.EndPoint, peer.Hash, peer.P2P && !ProfileService.SettingConfig.DisableP2P);
+                return (peer.EndPoint, peer.Hash, peer.P2P
+                    && !ProfileService.SettingConfig.DisableP2P
+                    && !ProfileService.SettingConfig.SinglePort);
             }
 
             var profile = string.IsNullOrEmpty(nickname) ? null : ProfileService.GetProfileConfig(nickname);

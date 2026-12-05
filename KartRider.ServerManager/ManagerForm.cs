@@ -47,6 +47,7 @@ namespace KartRider.ServerManager
         private ComboBox _advertiseModeBox;
         private ComboBox _ipListBox;
         private CheckBox _disableP2PBox;
+        private CheckBox _singlePortBox;
         private Button _startButton;
         private Button _stopButton;
         private Button _validateButton;
@@ -153,6 +154,13 @@ namespace KartRider.ServerManager
                 WrapContents = true,
                 Margin = new Padding(0, 8, 0, 0)
             };
+            _singlePortBox = new CheckBox
+            {
+                Text = "单端口模式（仅 TCP/UDP 主端口；聊天/好友不可用）",
+                AutoSize = true,
+                Margin = new Padding(6, 6, 12, 3)
+            };
+            buttons.Controls.Add(_singlePortBox);
             _startButton = MakeButton("启动服务端", (s, e) => StartServer());
             _stopButton = MakeButton("停止服务端", (s, e) => StopServer());
             _validateButton = MakeButton("数据校验", (s, e) => _ = ValidateServerAsync());
@@ -343,6 +351,7 @@ namespace KartRider.ServerManager
                 _advertiseModeBox.SelectedItem = "local";
             }
             _disableP2PBox.Checked = _config.DisableP2P;
+            _singlePortBox.Checked = _config.SinglePort;
         }
 
         private void CollectConfig()
@@ -363,6 +372,7 @@ namespace KartRider.ServerManager
             _config.AdvertiseIP = _advertiseIpBox.Text.Trim();
             _config.RelayAdvertise = _relayAdvertiseBox.Text.Trim();
             _config.DisableP2P = _disableP2PBox.Checked;
+            _config.SinglePort = _singlePortBox.Checked;
             _config.FirewallRemoteIP = _firewallRemoteIpBox.Text.Trim();
         }
 
@@ -428,6 +438,7 @@ namespace KartRider.ServerManager
                 args.Add(_relayAdvertiseBox.Text.Trim());
             }
             args.Add(_disableP2PBox.Checked ? "--disable-p2p" : "--enable-p2p");
+            args.Add(_singlePortBox.Checked ? "--single-port" : "--multi-port");
 
             args.Add("--admin-port");
             args.Add(adminPort.ToString());
@@ -814,7 +825,7 @@ namespace KartRider.ServerManager
         private void CopyFirewallCommand()
         {
             int port = int.TryParse(_portBox.Text.Trim(), out int parsed) ? parsed : 39311;
-            string ports = $"{port}-{port + 2}";
+            string ports = _singlePortBox.Checked ? $"{port}" : $"{port}-{port + 2}";
             string remote = string.IsNullOrWhiteSpace(_firewallRemoteIpBox.Text)
                 ? "172.16.0.0/12"
                 : _firewallRemoteIpBox.Text.Trim();

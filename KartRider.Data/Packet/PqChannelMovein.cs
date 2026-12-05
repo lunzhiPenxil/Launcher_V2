@@ -74,8 +74,11 @@ namespace KartRider.Packet
                 {
                     oPacket.WriteByte(1);
                     IPEndPoint moveInEndPoint = MultyPlayer.GetServerEndPoint(Parent);
+                    ushort p2pPort = ProfileService.SettingConfig.SinglePort
+                        ? (ushort)moveInEndPoint.Port
+                        : (ushort)(moveInEndPoint.Port + 1);
                     oPacket.WriteEndPoint(moveInEndPoint.Address, (ushort)moveInEndPoint.Port);
-                    oPacket.WriteEndPoint(moveInEndPoint.Address, (ushort)(moveInEndPoint.Port + 1));
+                    oPacket.WriteEndPoint(moveInEndPoint.Address, p2pPort);
                     Parent.Client.Send(oPacket);
                 }
             }

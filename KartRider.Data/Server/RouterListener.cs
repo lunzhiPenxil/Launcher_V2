@@ -41,8 +41,18 @@ namespace KartRider
         {
             // 启动服务端
             UDPServer.Start();
-            P2PServer.Start();
-            MsgrServer.Start();
+            bool singlePort = ProfileService.SettingConfig.SinglePort;
+            if (singlePort)
+            {
+                // 单端口模式：P2P 与 Messenger 都关闭，所有 UDP 走主端口。
+                // TCP 聊天/好友因此不可用，但登录、房间、对局仍走主 TCP/UDP。
+                Log.Warn("[RouterListener] 单端口模式：仅监听 TCP/UDP 主端口；聊天/好友(Msgr)不可用");
+            }
+            else
+            {
+                P2PServer.Start();
+                MsgrServer.Start();
+            }
 
             // 仅在 TCP 监听未运行时才需要重建监听与 IP 列表
             if (!TCPServer.IsRunning)

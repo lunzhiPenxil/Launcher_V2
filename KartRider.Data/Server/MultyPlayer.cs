@@ -1230,7 +1230,7 @@ public static class MultyPlayer
                 outPacket.WriteUInt(ClientManager.GetUserNO(p.Nickname));
                 IPEndPoint client = ClientManager.ClientToIPEndPoint(pConfig.Rider.ClientId);
                 // 端点无法解析时仅对该字段补占位，其余内容照常写入
-                outPacket.WriteEndPoint((client == null || ProfileService.SettingConfig.DisableP2P)
+                outPacket.WriteEndPoint((client == null || ProfileService.SettingConfig.DisableP2P || ProfileService.SettingConfig.SinglePort)
                     ? new IPEndPoint(IPAddress.Any, 0)
                     : new IPEndPoint(client.Address, pConfig.Rider.P2pPort));
                 outPacket.WriteEndPoint(new IPEndPoint(IPAddress.Any, 0));
@@ -1342,7 +1342,7 @@ public static class MultyPlayer
                 outPacket.WriteUInt(ClientManager.GetUserNO(p.Nickname));
                 IPEndPoint client = ClientManager.ClientToIPEndPoint(pConfig.Rider.ClientId);
                 // 端点无法解析时仅对该字段补占位，其余内容照常写入
-                outPacket.WriteEndPoint((client == null || ProfileService.SettingConfig.DisableP2P)
+                outPacket.WriteEndPoint((client == null || ProfileService.SettingConfig.DisableP2P || ProfileService.SettingConfig.SinglePort)
                     ? new IPEndPoint(IPAddress.Any, 0)
                     : new IPEndPoint(client.Address, pConfig.Rider.P2pPort));
                 outPacket.WriteEndPoint(new IPEndPoint(IPAddress.Any, 0));

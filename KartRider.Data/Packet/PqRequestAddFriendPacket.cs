@@ -38,7 +38,7 @@ namespace KartRider.Packet
                 outPacket.WriteBytes(new byte[28]);
                 outPacket.WriteUInt(UserID);
                 outPacket.WriteString(UserName);
-                outPacket.WriteEndPoint((client == null || ProfileService.SettingConfig.DisableP2P)
+                outPacket.WriteEndPoint((client == null || ProfileService.SettingConfig.DisableP2P || ProfileService.SettingConfig.SinglePort)
                     ? new IPEndPoint(IPAddress.Any, 0)
                     : new IPEndPoint(client.Address, pConfig.Rider.P2pPort));
                 outPacket.WriteInt(0);

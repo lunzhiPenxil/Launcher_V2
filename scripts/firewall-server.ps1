@@ -17,11 +17,12 @@
 param(
     [int]$PortBase = 39311,
     [string]$RemoteIP = "172.16.0.0/12",
+    [switch]$SinglePort,
     [switch]$Remove
 )
 
 $ErrorActionPreference = "Stop"
-$portRange = "$PortBase-$($PortBase + 2)"
+$portRange = if ($SinglePort) { "$PortBase" } else { "$PortBase-$($PortBase + 2)" }
 
 $rules = @(
     @{ Name = "KartRider Server TCP"; Protocol = "TCP" },

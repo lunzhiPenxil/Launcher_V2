@@ -216,6 +216,8 @@ Server.exe
   --advertise <ipv4>           fixed 模式公告地址（NAT）
   --relay-advertise <ipv4>     IPv6/TinyMapper relay 公告地址（通常 127.0.0.1）
   --disable-p2p / --enable-p2p 默认 disable；物理 LAN 可 enable
+  --single-port                只开放 TCP/UDP 主端口（聊天/好友不可用）
+  --multi-port                 恢复 P2P(+1)/Msgr(+2) 端口
   --admin-port <n>             管理接口端口（0=关闭，默认 39314）
   --admin-token <token>        管理接口令牌
   --speed-patch                服务端侧速度补丁参数
@@ -236,6 +238,33 @@ Server.exe
 
 ---
 
+### 5.1 单端口模式（防火墙只允许一个端口号）
+
+如果托管平台/防火墙只能开放**一个端口号**，使用：
+
+```powershell
+.\Server.exe --data-dir . --pin .\KartRider.pin --single-port --disable-p2p
+```
+
+或 ServerManager 勾选“单端口模式”。
+
+- 只监听 `TCP 39311` 和 `UDP 39311`（同一个端口号，两种协议都需要放开）；
+- 不再监听 `UDP 39312`（P2P）和 `TCP 39313`（Messenger）；
+- 登录、频道、房间、对局 UDP 都走主端口；服务端强制中继；
+- **聊天/好友等 Messenger 功能不可用**（客户端连接聊天端口会失败，但核心对局路径不受影响）；
+- 防火墙脚本加 `-SinglePort` 只放行主端口：
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\scripts\firewall-server.ps1 -SinglePort
+  ```
+
+限制：这要求平台同时允许 **TCP 和 UDP** 的同一个端口号。如果只能开放“一个 TCP 端口”或
+“一个 UDP 端口”，游戏无法正常运行（客户端登录需要 TCP，对局需要 UDP）。
+
+> 单端口模式是兼容模式，建议先用 2 个客户端验证登录/房间/开局；如果客户端拒绝连接或
+> 登录后卡住，需要回到多端口模式。
+
+---
+
 ## 6. 配置文件
 
 客户端与服务端共用同目录的 `Profile/Settings.json`（本机开服方便）；远程部署建议把
@@ -250,6 +279,7 @@ Server.exe
 | `AutoStartServer` | 客户端在本机地址模式下自动拉起 Server.exe |
 | `ServerExePath` | Server.exe 路径（空=启动器同目录） |
 | `DisableP2P` | 强制 UDP 中继；虚拟局域网/NAT 默认 true |
+| `SinglePort` | 单端口模式；只监听 TCP/UDP 主端口，聊天/好友不可用 |
 | `AdvertiseMode` | `local`（默认）/`fixed`/`any` |
 | `AdvertiseIP` | fixed 模式的公网公告 IP |
 | `RelayAdvertise` | IPv6 relay 公告地址（通常 127.0.0.1） |

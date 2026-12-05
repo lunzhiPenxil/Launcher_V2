@@ -420,6 +420,7 @@ namespace KartRider
                 }
                 // 显式覆盖服务端 Settings.json 里的值，保证设置页的勾选立即生效
                 AddArg(setting.DisableP2P ? "--disable-p2p" : "--enable-p2p");
+                AddArg(setting.SinglePort ? "--single-port" : "--multi-port");
                 startInfo.Arguments = args.ToString();
 
                 Process.Start(startInfo);

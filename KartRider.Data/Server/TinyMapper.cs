@@ -51,8 +51,11 @@ namespace KartRider
                 Log.Info("[TinyMapper] 启动 IPv6→IPv4 端口转发");
                 AddTcpForward(localIPv6, remoteIPv4, port, ct);
                 AddUdpForward(localIPv6, remoteIPv4, port, ct);
-                AddUdpForward(localIPv6, remoteIPv4, port + 1, ct);
-                AddTcpForward(localIPv6, remoteIPv4, port + 2, ct);
+                if (!ProfileService.SettingConfig.SinglePort)
+                {
+                    AddUdpForward(localIPv6, remoteIPv4, port + 1, ct);
+                    AddTcpForward(localIPv6, remoteIPv4, port + 2, ct);
+                }
                 StartEvictTimer();
             }
         }
