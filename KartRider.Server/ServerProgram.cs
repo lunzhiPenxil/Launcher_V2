@@ -31,6 +31,7 @@ namespace KartRider
     ///   --single-port                         只开放 TCP/UDP 主端口（聊天/好友不可用）
     ///   --admin-port 39314
     ///   --admin-token change-me
+    ///   --admin-bind 0.0.0.0                 （允许远程管理；必须配 Token）
     /// </summary>
     internal static class ServerProgram
     {
@@ -142,7 +143,9 @@ namespace KartRider
                 {
                     // 图形管理器通过 POST /shutdown 请求优雅退出
                     LocalAdminApi.OnShutdownRequested = () => ExitEvent.Set();
-                    LocalAdminApi.Start(ProfileService.SettingConfig.AdminPort, ProfileService.SettingConfig.AdminToken);
+                    LocalAdminApi.Start(ProfileService.SettingConfig.AdminPort,
+                                        ProfileService.SettingConfig.AdminToken,
+                                        ProfileService.SettingConfig.AdminBind);
                 }
 
                 Log.Info("[Server] 服务端已启动。按 Ctrl+C 停止。");
@@ -218,6 +221,10 @@ namespace KartRider
             if (options.AdminToken != null)
             {
                 ProfileService.SettingConfig.AdminToken = options.AdminToken;
+            }
+            if (options.AdminBind != null)
+            {
+                ProfileService.SettingConfig.AdminBind = options.AdminBind;
             }
             if (options.SpeedPatch)
             {
@@ -323,7 +330,8 @@ namespace KartRider
             Console.WriteLine("  --single-port              只开放 TCP/UDP 主端口（聊天/好友不可用）");
             Console.WriteLine("  --multi-port               恢复 P2P(+1)/Msgr(+2) 端口");
             Console.WriteLine("  --admin-port <n>           管理接口端口（0=关闭，默认 39314）");
-            Console.WriteLine("  --admin-token <token>      管理接口令牌");
+            Console.WriteLine("  --admin-token <token>      管理接口令牌（远程管理必填）");
+            Console.WriteLine("  --admin-bind <ip>          管理接口绑定地址（默认 127.0.0.1；远程用 0.0.0.0）");
             Console.WriteLine("  --speed-patch              启用客户端速度补丁参数（服务端侧）");
             Console.WriteLine("  --validate                 只加载数据并报告频道/车辆数量，然后退出");
             Console.WriteLine("  --allow-empty-data         数据加载失败时仍启动（仅诊断/联调，不用于正式服）");
@@ -342,6 +350,7 @@ namespace KartRider
             public bool? SinglePort;
             public int? AdminPort;
             public string AdminToken;
+            public string AdminBind;
             public bool SpeedPatch;
             public string GameDataDir;
             public bool ValidateOnly;
@@ -416,6 +425,9 @@ namespace KartRider
                             break;
                         case "--admin-token":
                             o.AdminToken = NextValue() ?? "";
+                            break;
+                        case "--admin-bind":
+                            o.AdminBind = NextValue() ?? "";
                             break;
                         case "--speed-patch":
                             o.SpeedPatch = true;

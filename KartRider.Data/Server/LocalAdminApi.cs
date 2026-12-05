@@ -13,11 +13,11 @@ using Profile;
 namespace KartRider
 {
     /// <summary>
-    /// 本地只读管理接口（默认 127.0.0.1:39314）。
+    /// 管理接口（默认 127.0.0.1:39314；可用 AdminBind 开放到远端）。
     ///
-    /// 用裸 TcpListener 实现最小 HTTP/1.1，避免 HttpListener 的 URL ACL 依赖，
-    /// 也不需要管理员额外配置。只绑定回环地址；除 POST /shutdown（供图形管理器优雅停止）
-    /// 外只提供只读接口。
+    /// 用裸 TcpListener 实现最小 HTTP/1.1，避免 HttpListener 的 URL ACL 依赖。
+    /// 默认只绑回环；绑定非回环地址时必须配置 AdminToken，浏览器首次访问会跳转
+    /// /login，登录成功后写入 HttpOnly Cookie。
     ///
     ///   GET /healthz   存活探针
     ///   GET /status    在线人数、房间数、关键计数、内存
@@ -38,7 +38,7 @@ namespace KartRider
         /// </summary>
         public static Action OnShutdownRequested;
 
-        public static void Start(int port, string token = null)
+        public static void Start(int port, string token = null, string bindAddress = null)
         {
             lock (Gate)
             {
@@ -47,13 +47,35 @@ namespace KartRider
                     return;
                 }
 
+                IPAddress bindIP = IPAddress.Loopback;
+                if (!string.IsNullOrWhiteSpace(bindAddress))
+                {
+                    if (string.Equals(bindAddress, "localhost", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bindIP = IPAddress.Loopback;
+                    }
+                    else if (!IPAddress.TryParse(bindAddress, out bindIP))
+                    {
+                        Log.Error($"[Admin] 管理绑定地址无效: {bindAddress}");
+                        return;
+                    }
+                }
+
+                // 非回环绑定必须配置 Token，避免管理后台裸奔公网
+                if (!IPAddress.IsLoopback(bindIP) && string.IsNullOrEmpty(token))
+                {
+                    Log.Error("[Admin] 管理后台绑定到非回环地址时必须设置 AdminToken，已拒绝启动");
+                    return;
+                }
+
                 try
                 {
-                    _listener = new TcpListener(IPAddress.Loopback, port);
+                    _listener = new TcpListener(bindIP, port);
                     _listener.Start();
                     _running = true;
                     _ = AcceptLoop(token);
-                    Log.Info($"[Admin] 本地管理平台:http://127.0.0.1:{port}");
+                    Log.Info($"[Admin] 管理平台:http://{bindIP}:{port}/" +
+                             (IPAddress.IsLoopback(bindIP) ? "（仅本机）" : "（允许远程访问，需 Token 登录）"));
                 }
                 catch (Exception ex)
                 {
@@ -159,19 +181,69 @@ namespace KartRider
                     }
 
                     bool isPost = string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase);
-                    bool isShutdown = isPost && path.TrimEnd('/').Equals("/shutdown", StringComparison.OrdinalIgnoreCase);
+                    bool isGet = string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase);
+                    string trimPath = path.TrimEnd('/');
+                    bool isShutdown = isPost && trimPath.Equals("/shutdown", StringComparison.OrdinalIgnoreCase);
+                    bool isLogin = trimPath.Equals("/login", StringComparison.OrdinalIgnoreCase);
                     bool isPageOrApi = path == "/" || path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)
                                        || path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
                                        || isShutdown;
-                    if (!string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase) && !(isPost && isPageOrApi))
+                    if (!isGet && !(isPost && (isPageOrApi || isLogin)))
                     {
-                        await WriteAsync(stream, 405, "text/plain", "only GET (and POST /api/*) is allowed").ConfigureAwait(false);
+                        await WriteAsync(stream, 405, "text/plain", "only GET (and POST /api/*, /login) is allowed").ConfigureAwait(false);
+                        return;
+                    }
+
+                    // 登录页：未配置 Token 时直接回首页；配置后提供简单密码框并写 Cookie
+                    if (isLogin)
+                    {
+                        if (isPost)
+                        {
+                            string bodyText = await ReadBodyAsync(stream, rawBytes, headerEnd, lines).ConfigureAwait(false);
+                            string submitted = GetFormValue(bodyText, "token");
+                            if (!string.IsNullOrEmpty(token) && string.Equals(submitted, token, StringComparison.Ordinal))
+                            {
+                                string cookie = "KRAdminToken=" + Uri.EscapeDataString(token) + "; Path=/; HttpOnly; SameSite=Lax";
+                                await WriteAsync(stream, 302, "text/html", "", "Location: /\r\nSet-Cookie: " + cookie + "\r\n").ConfigureAwait(false);
+                                return;
+                            }
+                            await WriteAsync(stream, 403, "text/html", LoginPage("令牌不正确")).ConfigureAwait(false);
+                            return;
+                        }
+
+                        if (string.IsNullOrEmpty(token))
+                        {
+                            await WriteAsync(stream, 302, "text/html", "", "Location: /\r\n").ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await WriteAsync(stream, 200, "text/html", LoginPage(null)).ConfigureAwait(false);
+                        }
                         return;
                     }
 
                     if (!string.IsNullOrEmpty(token) && !TokenMatches(query, lines, token))
                     {
-                        await WriteAsync(stream, 401, "text/plain", "unauthorized").ConfigureAwait(false);
+                        if (isGet && (path == "/" || path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            await WriteAsync(stream, 302, "text/html", "", "Location: /login\r\n").ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await WriteAsync(stream, 401, "text/plain", "unauthorized").ConfigureAwait(false);
+                        }
+                        return;
+                    }
+
+                    // 允许通过 /?token=xxx 打开后自动写入 Cookie，后续 API fetch 就不用再带 token
+                    if (!string.IsNullOrEmpty(token)
+                        && isGet
+                        && (path == "/" || path.Equals("/index.html", StringComparison.OrdinalIgnoreCase))
+                        && QueryTokenMatches(query, token)
+                        && !CookieTokenMatches(lines, token))
+                    {
+                        string cookie = "KRAdminToken=" + Uri.EscapeDataString(token) + "; Path=/; HttpOnly; SameSite=Lax";
+                        await WriteAsync(stream, 302, "text/html", "", "Location: /\r\nSet-Cookie: " + cookie + "\r\n").ConfigureAwait(false);
                         return;
                     }
 
@@ -192,32 +264,7 @@ namespace KartRider
                     // 网页管理后台（/ 与 /api/*）交给 AdminWeb
                     if (isPageOrApi)
                     {
-                        int contentLength = 0;
-                        foreach (string line in lines)
-                        {
-                            if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)
-                                && int.TryParse(line.Substring("Content-Length:".Length).Trim(), out int parsedLength))
-                            {
-                                contentLength = parsedLength;
-                            }
-                        }
-                        int prefixLength = Math.Max(0, rawBytes.Length - headerEnd - 4);
-                        byte[] body = new byte[contentLength > prefixLength ? contentLength : prefixLength];
-                        if (prefixLength > 0)
-                        {
-                            Array.Copy(rawBytes, headerEnd + 4, body, 0, prefixLength);
-                        }
-                        int got = prefixLength;
-                        while (got < body.Length)
-                        {
-                            int read = await stream.ReadAsync(body, got, body.Length - got).ConfigureAwait(false);
-                            if (read <= 0)
-                            {
-                                break;
-                            }
-                            got += read;
-                        }
-                        string bodyText = Encoding.UTF8.GetString(body, 0, got);
+                        string bodyText = await ReadBodyAsync(stream, rawBytes, headerEnd, lines).ConfigureAwait(false);
                         AdminWeb.Result result = AdminWeb.Handle(method, path, query, bodyText);
                         await WriteAsync(stream, result.Code, result.ContentType, result.Body).ConfigureAwait(false);
                         return;
@@ -274,6 +321,130 @@ namespace KartRider
             return -1;
         }
 
+        private static async System.Threading.Tasks.Task<string> ReadBodyAsync(
+            NetworkStream stream, byte[] rawBytes, int headerEnd, string[] lines)
+        {
+            int contentLength = 0;
+            foreach (string line in lines)
+            {
+                if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)
+                    && int.TryParse(line.Substring("Content-Length:".Length).Trim(), out int parsedLength))
+                {
+                    contentLength = parsedLength;
+                }
+            }
+            int prefixLength = Math.Max(0, rawBytes.Length - headerEnd - 4);
+            byte[] body = new byte[contentLength > prefixLength ? contentLength : prefixLength];
+            if (prefixLength > 0)
+            {
+                Array.Copy(rawBytes, headerEnd + 4, body, 0, prefixLength);
+            }
+            int got = prefixLength;
+            while (got < body.Length)
+            {
+                int read = await stream.ReadAsync(body, got, body.Length - got).ConfigureAwait(false);
+                if (read <= 0)
+                {
+                    break;
+                }
+                got += read;
+            }
+            return Encoding.UTF8.GetString(body, 0, got);
+        }
+
+        private static string GetFormValue(string body, string key)
+        {
+            if (string.IsNullOrEmpty(body))
+            {
+                return null;
+            }
+            foreach (string pair in body.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                int eq = pair.IndexOf('=');
+                if (eq > 0 && pair.Substring(0, eq) == key)
+                {
+                    try
+                    {
+                        return Uri.UnescapeDataString(pair.Substring(eq + 1).Replace('+', ' '));
+                    }
+                    catch
+                    {
+                        return null;
+                    }
+                }
+            }
+            return null;
+        }
+
+        private static string LoginPage(string error)
+        {
+            string errorBlock = string.IsNullOrEmpty(error)
+                ? ""
+                : $"<p style=\"color:#c00\">{System.Net.WebUtility.HtmlEncode(error)}</p>";
+            return "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
+                 + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                 + "<title>KartRider 管理登录</title></head>"
+                 + "<body style=\"font-family:system-ui,sans-serif;max-width:420px;margin:80px auto;padding:24px;\">"
+                 + "<h2>KartRider 管理后台</h2>"
+                 + errorBlock
+                 + "<form method=\"post\" action=\"/login\">"
+                 + "<p><input type=\"password\" name=\"token\" placeholder=\"管理令牌 AdminToken\" "
+                 + "style=\"width:100%;padding:10px;box-sizing:border-box\" autofocus></p>"
+                 + "<p><button type=\"submit\" style=\"padding:10px 24px\">登录</button></p>"
+                 + "</form></body></html>";
+        }
+
+        private static bool QueryTokenMatches(string query, string token)
+        {
+            if (string.IsNullOrEmpty(query))
+            {
+                return false;
+            }
+            foreach (string pair in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                int eq = pair.IndexOf('=');
+                if (eq > 0 && pair.Substring(0, eq) == "token")
+                {
+                    try
+                    {
+                        return Uri.UnescapeDataString(pair.Substring(eq + 1)) == token;
+                    }
+                    catch
+                    {
+                        return false;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static bool CookieTokenMatches(string[] headerLines, string token)
+        {
+            foreach (string line in headerLines)
+            {
+                if (!line.StartsWith("Cookie:", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                foreach (string part in line.Substring("Cookie:".Length).Split(';', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string item = part.Trim();
+                    if (item.StartsWith("KRAdminToken=", StringComparison.Ordinal))
+                    {
+                        try
+                        {
+                            return Uri.UnescapeDataString(item.Substring("KRAdminToken=".Length)) == token;
+                        }
+                        catch
+                        {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
         private static string GetQuery(string query, string key)
         {
             if (string.IsNullOrEmpty(query))
@@ -298,13 +469,9 @@ namespace KartRider
 
         private static bool TokenMatches(string query, string[] headerLines, string token)
         {
-            foreach (string pair in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            if (QueryTokenMatches(query, token) || CookieTokenMatches(headerLines, token))
             {
-                int eq = pair.IndexOf('=');
-                if (eq > 0 && pair.Substring(0, eq) == "token" && pair.Substring(eq + 1) == token)
-                {
-                    return true;
-                }
+                return true;
             }
             foreach (string line in headerLines)
             {
@@ -390,14 +557,17 @@ namespace KartRider
             return list;
         }
 
-        private static async System.Threading.Tasks.Task WriteAsync(NetworkStream stream, int code, string contentType, string body)
+        private static async System.Threading.Tasks.Task WriteAsync(
+            NetworkStream stream, int code, string contentType, string body, string extraHeaders = null)
         {
             byte[] payload = Encoding.UTF8.GetBytes(body ?? "");
             string reason = code switch
             {
                 200 => "OK",
+                302 => "Found",
                 400 => "Bad Request",
                 401 => "Unauthorized",
+                403 => "Forbidden",
                 404 => "Not Found",
                 405 => "Method Not Allowed",
                 _ => "OK"
@@ -406,7 +576,9 @@ namespace KartRider
                           + $"Content-Type: {contentType}; charset=utf-8\r\n"
                           + $"Content-Length: {payload.Length}\r\n"
                           + "Cache-Control: no-store\r\n"
-                          + "Connection: close\r\n\r\n";
+                          + "Connection: close\r\n"
+                          + (extraHeaders ?? "")
+                          + "\r\n";
             byte[] headBytes = Encoding.ASCII.GetBytes(head);
             await stream.WriteAsync(headBytes, 0, headBytes.Length).ConfigureAwait(false);
             if (payload.Length > 0)

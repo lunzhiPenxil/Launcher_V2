@@ -234,7 +234,19 @@ Server.exe
 
 看到 `游戏数据加载完成，频道 N 个，车辆 M 个` 再正式启动。
 
-管理后台默认只绑定 `127.0.0.1:39314`；远程管理请用远程桌面/SSH 隧道，不要直接暴露公网。
+管理后台默认只绑定 `127.0.0.1:39314`；需要远端访问时：
+
+```powershell
+.\Server.exe ... --admin-bind 0.0.0.0 --admin-token "至少8位强令牌"
+```
+
+或在 ServerManager 勾选“允许远程管理（需 Token）”。浏览器访问
+`http://服务器IP:39314/`，会跳到登录页；输入 AdminToken 后使用 Cookie 会话。
+
+- 非回环绑定**必须**配置 AdminToken，否则管理接口拒绝启动；
+- 防火墙需要额外放行管理端口（ServerManager 的“复制防火墙命令”会包含）；
+- 管理后台是 HTTP，不是 HTTPS；公网使用时建议限制来源 IP，或只用 SSH/VPN 隧道。
+- `/?token=xxx` 也可以直接打开并自动写入 Cookie；API 也支持 `Authorization: Bearer xxx`。
 
 ---
 
@@ -284,7 +296,8 @@ Server.exe
 | `AdvertiseIP` | fixed 模式的公网公告 IP |
 | `RelayAdvertise` | IPv6 relay 公告地址（通常 127.0.0.1） |
 | `GameDataDir` | 服务端数据根目录（也可用 `--data-dir`） |
-| `AdminPort` / `AdminToken` | 管理接口 |
+| `AdminPort` / `AdminToken` | 管理接口端口/令牌 |
+| `AdminBind` | 管理接口绑定地址；默认 `127.0.0.1`，远端访问用 `0.0.0.0`（必须有 Token） |
 | `SelfUpdate` | 启动器自身从 GitHub 更新；私服构建默认 false，避免覆盖定制版 |
 | `AutoUpdate` | 自更新发现新版本时是否静默（仅在 `SelfUpdate=true` 时有效） |
 

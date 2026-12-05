@@ -13,8 +13,8 @@ using Profile;
 namespace KartRider
 {
     /// <summary>
-    /// 本地管理后台（挂在 LocalAdminApi 的 127.0.0.1:39314 上）。
-    /// 只绑回环、无外网暴露；页面对应 /，接口在 /api/*。
+    /// 管理后台（挂在 LocalAdminApi 上，默认 127.0.0.1:39314）。
+    /// 可用 AdminBind=0.0.0.0 + AdminToken 开放远端；页面对应 /，接口在 /api/*。
     ///
     /// 页面：概览 / 玩家存档 / 封禁（IP 封禁 + 历史玩家 + 昵称封禁）
     /// 数据：AdminHistory（ipbans.json / players_history.json）+ bans.json（昵称封禁）

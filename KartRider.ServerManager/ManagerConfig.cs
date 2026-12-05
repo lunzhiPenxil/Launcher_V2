@@ -14,6 +14,7 @@ namespace KartRider.ServerManager
         public bool SinglePort { get; set; } = false;
         public int AdminPort { get; set; } = 39314;
         public string AdminToken { get; set; } = "";
+        public bool RemoteAdmin { get; set; } = false;
         public string FirewallRemoteIP { get; set; } = "172.16.0.0/12";
     }
 }

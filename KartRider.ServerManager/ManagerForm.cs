@@ -48,6 +48,7 @@ namespace KartRider.ServerManager
         private ComboBox _ipListBox;
         private CheckBox _disableP2PBox;
         private CheckBox _singlePortBox;
+        private CheckBox _remoteAdminBox;
         private Button _startButton;
         private Button _stopButton;
         private Button _validateButton;
@@ -161,6 +162,13 @@ namespace KartRider.ServerManager
                 Margin = new Padding(6, 6, 12, 3)
             };
             buttons.Controls.Add(_singlePortBox);
+            _remoteAdminBox = new CheckBox
+            {
+                Text = "允许远程管理（需 Token）",
+                AutoSize = true,
+                Margin = new Padding(6, 6, 12, 3)
+            };
+            buttons.Controls.Add(_remoteAdminBox);
             _startButton = MakeButton("启动服务端", (s, e) => StartServer());
             _stopButton = MakeButton("停止服务端", (s, e) => StopServer());
             _validateButton = MakeButton("数据校验", (s, e) => _ = ValidateServerAsync());
@@ -352,6 +360,7 @@ namespace KartRider.ServerManager
             }
             _disableP2PBox.Checked = _config.DisableP2P;
             _singlePortBox.Checked = _config.SinglePort;
+            _remoteAdminBox.Checked = _config.RemoteAdmin;
         }
 
         private void CollectConfig()
@@ -373,6 +382,7 @@ namespace KartRider.ServerManager
             _config.RelayAdvertise = _relayAdvertiseBox.Text.Trim();
             _config.DisableP2P = _disableP2PBox.Checked;
             _config.SinglePort = _singlePortBox.Checked;
+            _config.RemoteAdmin = _remoteAdminBox.Checked;
             _config.FirewallRemoteIP = _firewallRemoteIpBox.Text.Trim();
         }
 
@@ -446,6 +456,21 @@ namespace KartRider.ServerManager
             {
                 args.Add("--admin-token");
                 args.Add(_adminTokenBox.Text);
+            }
+            if (_remoteAdminBox.Checked)
+            {
+                if (string.IsNullOrWhiteSpace(_adminTokenBox.Text))
+                {
+                    MessageBox.Show("允许远程管理时必须填写 AdminToken。", "参数错误", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return false;
+                }
+                args.Add("--admin-bind");
+                args.Add("0.0.0.0");
+            }
+            else
+            {
+                args.Add("--admin-bind");
+                args.Add("127.0.0.1");
             }
             if (validate)
             {
@@ -832,6 +857,12 @@ namespace KartRider.ServerManager
             string command =
                 $"netsh advfirewall firewall add rule name=\"KartRider Server TCP\" dir=in action=allow protocol=TCP localport={ports} remoteip={remote} profile=any{Environment.NewLine}" +
                 $"netsh advfirewall firewall add rule name=\"KartRider Server UDP\" dir=in action=allow protocol=UDP localport={ports} remoteip={remote} profile=any";
+            int adminPort = GetAdminPort();
+            if (_remoteAdminBox.Checked && adminPort > 0)
+            {
+                command += Environment.NewLine +
+                    $"netsh advfirewall firewall add rule name=\"KartRider Admin\" dir=in action=allow protocol=TCP localport={adminPort} remoteip={remote} profile=any";
+            }
             try
             {
                 Clipboard.SetText(command);

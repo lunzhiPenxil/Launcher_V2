@@ -110,8 +110,14 @@ namespace Profile
         /// <summary>本地管理接口端口（0 表示关闭）</summary>
         public ushort AdminPort { get; set; } = 39314;
 
-        /// <summary>管理接口令牌；为空时只允许本机回环访问</summary>
+        /// <summary>管理接口令牌；绑定非回环地址时必须非空</summary>
         public string AdminToken { get; set; } = "";
+
+        /// <summary>
+        /// 管理接口绑定地址。默认 127.0.0.1（仅本机）；填 0.0.0.0 允许远端访问，
+        /// 此时必须同时设置 AdminToken（浏览器登录用）。
+        /// </summary>
+        public string AdminBind { get; set; } = "127.0.0.1";
 
         /// <summary>
         /// 客户端：本机回环模式下自动启动同目录的 Server.exe。
