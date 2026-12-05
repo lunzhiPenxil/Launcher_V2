@@ -2,6 +2,10 @@ name: Publish
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - lz/main
+      - main
 
 permissions:
   contents: write
@@ -34,6 +38,16 @@ jobs:
     - name: Get current date
       id: date
       run: echo "date=$(date +%y%m%d)" >> $GITHUB_OUTPUT
+
+    - name: Upload build artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: KartRider-build-${{ github.sha }}
+        path: |
+          PublishedWinExe/Launcher.exe
+          PublishedWinExe/Server.exe
+          PublishedWinExe/ServerManager.exe
+        if-no-files-found: error
 
     - name: Publish to GitHub Releases
       uses: ncipollo/release-action@v1
